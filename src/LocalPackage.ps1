@@ -7,6 +7,25 @@ function Get-LocalPackageFiles {
       'src','locales','tools','vendor')
 }
 
+# Explicit distribution contents; developer-only format-write experiments
+# and the package builder itself remain in the source repository.
+function Get-LocalPackageChildFiles {
+    param([ValidateSet('src','locales','tools','vendor')][string]$Directory)
+    switch ($Directory) {
+        'src' { @('AudioConfiguration.ps1','AudioEndpoints.ps1','AudioFormatAssessment.ps1',
+            'CaptureFormatPolicy.cs','CoreAudio.cs','Encoder.ps1','EndpointSelection.ps1',
+            'LocalPackage.ps1','OwnedEncoder.cs','ProjectConfig.ps1','TrayIcons.cs',
+            'TrayLauncher.cs','TrayMenu.cs','TraySupport.ps1','VbCable.ps1',
+            'VbCablePackage.ps1','VbCableSetup.ps1') }
+        'locales' { @('ru.json','en.json') }
+        'tools' { @('Configure-Local.ps1','Configure-VbCableAudio.ps1','Install-Local.ps1',
+            'Install-VbCable.ps1','Remove-VbCable.ps1','Start-Local.ps1','Test-Encoder.ps1',
+            'Uninstall-Local.ps1','Inspect-AudioEndpoints.ps1','Inspect-VbCable.ps1',
+            'Inspect-VbCablePackage.ps1','Select-AudioEndpoints.ps1') }
+        'vendor' { @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name) }
+    }
+}
+
 function Assert-LocalPackageArchives {
     param([string]$Root)
     Assert-VbCableArchive (Join-Path $Root 'vendor\VBCABLE_Driver_Pack46.zip')
@@ -42,28 +61,25 @@ function Copy-LocalPackageFiles {
     param([string]$Source,[string]$Destination)
     # Destination is a fresh staging directory; never merge with an existing installation.
     foreach ($name in (Get-LocalPackageFiles)) {
-        if ($name -eq 'vendor') { continue }
         $path=Join-Path $Source $name
-        if (-not (Test-Path -LiteralPath $path)) { throw "Missing package file: $name" }
-        $item=Get-Item -LiteralPath $path
+        $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected reparse point: $name" }
-        if ($item.PSIsContainer) {
+        if ($name -in @('src','locales','tools','vendor')) {
+            if (-not $item.PSIsContainer) { throw "Expected package directory: $name" }
             $target=Join-Path $Destination $name
             [void][IO.Directory]::CreateDirectory($target)
-            # All current script/source folders are flat. Do not copy arbitrary
-            # nested directories or user-generated files.
-            foreach ($file in @(Get-ChildItem -LiteralPath $path -File)) {
-                if ($file.Extension -notin @('.ps1','.cs','.json')) { continue }
-                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected reparse point: $($file.Name)" }
+            foreach ($child in (Get-LocalPackageChildFiles $name)) {
+                $file=Get-Item -LiteralPath (Join-Path $path $child) -Force -ErrorAction Stop
+                if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "Invalid package file: $name\$child"
+                }
                 Copy-Item -LiteralPath $file.FullName -Destination $target -ErrorAction Stop
             }
         }
-        else { Copy-Item -LiteralPath $path -Destination $Destination -ErrorAction Stop }
-    }
-    $vendor=Join-Path $Destination 'vendor'
-    [void][IO.Directory]::CreateDirectory($vendor)
-    foreach ($name in @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name)) {
-        Copy-Item -LiteralPath (Join-Path $Source "vendor\$name") -Destination $vendor -ErrorAction Stop
+        else {
+            if ($item.PSIsContainer) { throw "Expected package file: $name" }
+            Copy-Item -LiteralPath $path -Destination $Destination -ErrorAction Stop
+        }
     }
     Assert-LocalPackageArchives $Destination
 }
@@ -80,20 +96,19 @@ function Initialize-LocalInstallation {
     $owned=@()
     foreach ($name in (Get-LocalPackageFiles)) {
         $path=Join-Path $Root $name
-        $item=Get-Item -LiteralPath $path -ErrorAction Stop
+        $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
         $owned+=$name
-        if ($item.PSIsContainer) {
-            foreach ($file in @(Get-ChildItem -LiteralPath $path -Force)) {
-                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
-                if ($file.PSIsContainer) { continue }
-                if ($name -eq 'vendor') {
-                    if ($file.Name -notin @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name)) { continue }
+        if ($name -in @('src','locales','tools','vendor')) {
+            if (-not $item.PSIsContainer) { throw "Expected package directory: $name" }
+            foreach ($child in (Get-LocalPackageChildFiles $name)) {
+                $file=Get-Item -LiteralPath (Join-Path $path $child) -Force -ErrorAction Stop
+                if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "Invalid package file: $name\$child"
                 }
-                elseif ($file.Extension -notin @('.ps1','.cs','.json')) { continue }
-                $owned+=($name+'\'+$file.Name)
+                $owned+=($name+'\'+$child)
             }
-        }
+        } elseif ($item.PSIsContainer) { throw "Expected package file: $name" }
     }
     # Refuse foreign files rather than treating an arbitrary directory as ours.
     foreach ($item in $all) {

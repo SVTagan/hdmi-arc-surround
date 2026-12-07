@@ -47,7 +47,14 @@ try {
         if ($name -in @('src','locales','tools','vendor')) { [void][IO.Directory]::CreateDirectory((Join-Path $source $name)) }
         else { [IO.File]::WriteAllText((Join-Path $source $name),'fixture') }
     }
-    [IO.File]::WriteAllText((Join-Path $source 'src\fixture.ps1'),'fixture')
+    foreach ($folder in @('src','locales','tools')) {
+        foreach ($name in (Get-LocalPackageChildFiles $folder)) {
+            [IO.File]::WriteAllText((Join-Path $source "$folder\$name"),'fixture')
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $source 'src\private-notes.ps1'),'private')
+    [IO.File]::WriteAllText((Join-Path $source 'tools\Test-CaptureFormat.ps1'),'developer-only')
+    [IO.File]::WriteAllText((Join-Path $source 'tools\Build-LocalPackage.ps1'),'developer-only')
     [IO.File]::WriteAllText((Join-Path $source 'vendor\VBCABLE_Driver_Pack46.zip'),'fixture')
     foreach ($name in @('engine.exe','LICENSE','NOTICE.md','virtual-ac3-encoder.conf','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll','avfilter-11.dll','swscale-9.dll','avdevice-62.dll')) {
         [IO.File]::WriteAllText((Join-Path $fixture $name),$name)
@@ -57,6 +64,16 @@ try {
     $installed=Join-Path $parent 'Portable arbitrary name'
     [void][IO.Directory]::CreateDirectory($installed)
     Copy-LocalPackageFiles $source $installed
+    Assert-Equal 'developer experiment excluded' (Test-Path -LiteralPath (Join-Path $installed 'tools\Test-CaptureFormat.ps1')) $false
+    Assert-Equal 'builder excluded from end user package' (Test-Path -LiteralPath (Join-Path $installed 'tools\Build-LocalPackage.ps1')) $false
+    Assert-Equal 'unrecognized source script excluded' (Test-Path -LiteralPath (Join-Path $installed 'src\private-notes.ps1')) $false
+    $foreign=Join-Path $installed 'src\personal.ps1'
+    [IO.File]::WriteAllText($foreign,'private')
+    $refused=$false
+    try { Initialize-LocalInstallation $installed ru } catch { $refused=$true }
+    Assert-Equal 'foreign script blocks initialization' $refused $true
+    Assert-Equal 'foreign script preserved' ([IO.File]::ReadAllText($foreign)) private
+    Remove-Item -LiteralPath $foreign
     $refused=$false
     try { Assert-DedicatedInstallationDirectory ([IO.Path]::GetPathRoot($installed)) } catch { $refused=$true }
     Assert-Equal 'drive root rejected as installation' $refused $true
@@ -64,7 +81,7 @@ try {
     Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'Portable arbitrary name')
     Assert-Equal 'marker installed' ([IO.File]::ReadAllText((Join-Path $installed '.hdmi-arc-install'))) 'HDMI-ARC-SURROUND-LOCAL-1'
     Assert-Equal 'chosen language persisted' (Get-LocalLanguage $installed auto) ru
-    Assert-Equal 'script copied' (Test-Path -LiteralPath (Join-Path $installed 'src\fixture.ps1')) $true
+    Assert-Equal 'script copied' (Test-Path -LiteralPath (Join-Path $installed 'src\AudioConfiguration.ps1')) $true
     $refused=$false
     try { Initialize-LocalInstallation $installed en } catch { $refused=$true }
     Assert-Equal 'existing installation refused' $refused $true
@@ -135,3 +152,14 @@ try {
     Assert-Equal 'changed binary blocks launch' $refused $true
 }
 finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+
+
+# Verify every declared source and tool actually exists in the checkout.
+$checkout=Split-Path -Parent $PSScriptRoot
+foreach ($folder in @('src','locales','tools')) {
+    foreach ($name in (Get-LocalPackageChildFiles $folder)) {
+        # Test fixture above overrides Test-Path only in the setup test process,
+        # not in this script.
+        Assert-Equal "distribution $folder/$name exists" ([IO.File]::Exists((Join-Path $checkout "$folder\$name"))) $true
+    }
+}
