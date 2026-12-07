@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 SVTagan
+
+# Shared user-session lock: do not configure, remove, or start a second tray
+# while any of these operations owns the application.
+function Enter-LocalAppLock {
+    $mutex=New-Object Threading.Mutex($false,'Local\HDMI-ARC-Surround-v1')
+    try {
+        try { $acquired=$mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $acquired=$true }
+        if ($acquired) { return $mutex }
+        $mutex.Dispose()
+    } catch { $mutex.Dispose(); throw }
+}
+function Exit-LocalAppLock {
+    param($Lock)
+    if ($Lock) { $Lock.ReleaseMutex(); $Lock.Dispose() }
+}
+
+function Get-LocalStartupArguments {
+    param([string]$Root)
+    '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f (Join-Path $Root 'tools\Start-Local.ps1')
+}
+function Test-LocalStartupIdentity {
+    param($Shortcut,[string]$Root,[string]$PowerShellPath)
+    $Shortcut.TargetPath -ieq $PowerShellPath -and
+    $Shortcut.Arguments -ceq (Get-LocalStartupArguments $Root) -and
+    $Shortcut.WorkingDirectory -ieq $Root
+}
+function Set-LocalStartup {
+    param([string]$Root,[bool]$Enabled)
+    $folder=[Environment]::GetFolderPath('Startup')
+    if (-not $folder -or -not (Test-Path -LiteralPath $folder -PathType Container)) { throw 'Startup folder unavailable.' }
+    $path=Join-Path $folder 'HDMI ARC Surround.lnk'
+    $ps=Join-Path $PSHOME 'powershell.exe'
+    if (-not $Enabled -and -not (Test-Path -LiteralPath $path)) { return }
+    $shell=New-Object -ComObject WScript.Shell
+    $shortcut=$null
+    try {
+        if (Test-Path -LiteralPath $path) {
+            $shortcut=$shell.CreateShortcut($path)
+            if (-not (Test-LocalStartupIdentity $shortcut $Root $ps)) {
+                if ($Enabled) { throw 'Startup shortcut belongs to another installation.' }
+                return
+            }
+            if (-not $Enabled) { Remove-Item -LiteralPath $path -ErrorAction Stop }
+            return
+        }
+        $shortcut=$shell.CreateShortcut($path)
+        $shortcut.TargetPath=$ps
+        $shortcut.Arguments=Get-LocalStartupArguments $Root
+        $shortcut.WorkingDirectory=$Root
+        $shortcut.WindowStyle=7
+        $shortcut.Description='HDMI ARC Surround'
+        $shortcut.Save()
+    } finally {
+        if ($shortcut) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut) }
+        [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+    }
+}
+
+function Get-EncoderLaunchPlan {
+    param([string]$Root,$Config)
+    Assert-LocalInstallation $Root
+    if (Test-Path -LiteralPath (Join-Path $Root '.restart-pending')) { throw 'Restart Windows and run Configure.bat.' }
+    if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw 'An encoder process is already running.' }
+    $dir=Join-Path $Root 'runtime\encoder'
+    [void](Assert-PlainLocalDirectory $dir)
+    Assert-EncoderLaunchFiles $dir
+    $inventory=@(Get-AudioEndpointInventory)
+    $pair=Get-VbConfigurationSnapshot -Inventory $inventory -RenderId $Config.audio.render.id -CaptureId $Config.audio.capture.id
+    if (-not ('HdmiArcSurround.CaptureFormatPolicy' -as [type])) {
+        Add-Type -Path (Join-Path $Root 'src\CaptureFormatPolicy.cs')
+    }
+    if ((Get-VbFormatPlan $pair).State -ne 'Ready') { throw 'Audio formats are not ready; run Configure.bat.' }
+    $outputs=@($inventory | Where-Object Id -CEQ $Config.audio.output.id)
+    if ($outputs.Count -ne 1 -or -not (Test-EncoderOutputStillValid $outputs[0] $inventory)) {
+        throw 'Saved AC3 output unavailable; activate HDMI or run Configure.bat.'
+    }
+    $native=New-EncoderConfigText $pair.Capture.Id $outputs[0].Id
+    $path=Join-Path $dir 'hdmi-arc-surround.conf'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [IO.File]::ReadAllText($path) -cne $native) {
+        $temp=Join-Path $dir ('.config-'+[guid]::NewGuid().ToString('N'))
+        $backup=$temp+'.bak'
+        try {
+            [IO.File]::WriteAllText($temp,$native,[Text.Encoding]::ASCII)
+            if (Test-Path -LiteralPath $path) {
+                [IO.File]::Replace($temp,$path,$backup)
+                Remove-Item -LiteralPath $backup -ErrorAction Stop
+            } else { [IO.File]::Move($temp,$path) }
+        } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force } }
+    }
+    [pscustomobject]@{Directory=$dir;Pair=$pair;Output=$outputs[0]}
+}
+
+function Get-TrayProcessState {
+    param([bool]$Running,[bool]$StartupConfirmed)
+    if (-not $Running) { return 'Stopped' }
+    if ($StartupConfirmed) { return 'Running' }
+    'Starting'
+}

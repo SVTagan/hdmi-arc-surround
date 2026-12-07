@@ -100,6 +100,12 @@ function Initialize-LocalInstallation {
 function Get-LocalLanguage {
     param([string]$Root,[string]$Language='auto',[switch]$Choose)
     if ($Language -in @('ru','en')) { return $Language }
+    if (-not $Choose -and (Test-Path -LiteralPath (Join-Path $Root 'config.json') -PathType Leaf)) {
+        try {
+            $config=Get-Content -LiteralPath (Join-Path $Root 'config.json') -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+            if ($config.language -in @('ru','en')) { return [string]$config.language }
+        } catch {}
+    }
     $file=Join-Path $Root '.language'
     if (-not $Choose -and (Test-Path -LiteralPath $file -PathType Leaf)) {
         $saved=[IO.File]::ReadAllText($file)
@@ -168,7 +174,7 @@ function Assert-LocalRemovalScope {
     if (Test-Path -LiteralPath $runtime) {
         [void](Assert-PlainLocalDirectory $runtime)
         $target=Join-Path $runtime 'encoder'
-        $allowed+='runtime'
+        $allowed+=@('runtime','runtime\encoder.log')
         if (Test-Path -LiteralPath $target) {
             $archive=Join-Path $Root ('vendor\'+(Get-EncoderPackageSpec).Name)
             Assert-InstalledEncoderFiles $archive $target

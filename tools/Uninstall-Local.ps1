@@ -7,10 +7,14 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
+. (Join-Path $root 'src\TraySupport.ps1')
 $Language=Get-LocalLanguage $root $Language
 $msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
+$lock=$null
 try {
+    $lock=Enter-LocalAppLock
+    if (-not $lock) { throw $msg.TrayCloseFirst }
     if (Test-VbCableAdministrator) { throw $msg.LocalNotAdmin }
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
     Assert-LocalRemovalScope $root
@@ -26,6 +30,7 @@ try {
         $driverRestart=$code -eq 4
     }
     Assert-LocalRemovalScope $root
+    Set-LocalStartup $root $false
     Set-Location -LiteralPath $env:TEMP
     Add-Type -AssemblyName Microsoft.VisualBasic
     [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($root,
@@ -39,3 +44,4 @@ try {
     exit 0
 }
 catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); exit 1 }
+finally { Exit-LocalAppLock $lock }

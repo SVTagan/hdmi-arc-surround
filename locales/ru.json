@@ -91,5 +91,20 @@
   "RemoveCleanupSaved": "Инструкция после перезагрузки сохранена: {0}",
   "RemoveCleanupReport": "HDMI ARC Surround — проверка остатков VB-CABLE Pack46\n\nДо удаления был подтверждён пакет: {0}. Это не гарантия, что он останется после перезагрузки. Перезагрузите Windows. Откройте Windows PowerShell от имени администратора. Ниже команды для ручной проверки, не сценарий для запуска целиком. Сначала выполните первые две команды и проверьте, что инвентаризация прошла без ошибок, нет ни одного зарегистрированного MEDIA-устройства (включая отсутствующие) с Hardware ID VBAudioVACWDM или ссылкой на предполагаемый INF. Если есть устройство, ошибки, несколько кандидатов или сомнения — остановитесь. Если пакет уже отсутствует, ничего удалять не нужно. Подставьте вместо oemXX.inf только заново подтверждённое имя пакета: поставщик VB-Audio Software, класс MEDIA, версия 3.5.2.0, HardwareId VBAudioVACWDM в сведениях Get-WindowsDriver. Если исходное имя изменилось, не используйте старое. Только после проверки выполните последнюю команду без /force и /uninstall. При отказе остановитесь. Не удаляйте файлы вручную.\n\nGet-WindowsDriver -Online | Where-Object { $_.ProviderName -eq 'VB-Audio Software' -and $_.ClassName -eq 'MEDIA' } | Format-List Driver,OriginalFileName,ProviderName,ClassName,Version\n\nGet-PnpDevice -Class Media | ForEach-Object { $d=$_; Get-PnpDeviceProperty -InstanceId $d.InstanceId -KeyName DEVPKEY_Device_HardwareIds,DEVPKEY_Device_DriverInfPath -ErrorAction Stop | Format-List InstanceId,KeyName,Data }\n\nGet-WindowsDriver -Online -Driver oemXX.inf | Format-List *\n\npnputil /delete-driver oemXX.inf\n\nhttps://learn.microsoft.com/windows-hardware/drivers/devtest/pnputil-command-syntax",
   "EndpointConfirmRender": "Это обычный вход VB-CABLE, не 16ch? [y/N]",
-  "FormatManualSelected": "Автоматическая настройка не подтверждена. В mmsys.cpl настройте {0} на 5.1 со всеми динамиками; {1} — 6 каналов, 24 бита, 48000 Гц. Не меняйте другие устройства."
+  "FormatManualSelected": "Автоматическая настройка не подтверждена. В mmsys.cpl настройте {0} на 5.1 со всеми динамиками; {1} — 6 каналов, 24 бита, 48000 Гц. Не меняйте другие устройства.",
+  "TrayStopped": "Остановлен",
+  "TrayStarting": "Запускается",
+  "TrayRunning": "Работает",
+  "TrayUnverified": "Запуск не подтверждён",
+  "TrayStart": "Запустить",
+  "TrayStop": "Остановить",
+  "TrayAuto": "Автозагрузка с Windows",
+  "TrayAutoEncoder": "Автоматически запускать энкодер",
+  "TraySettings": "Настройки (config.json)",
+  "TrayLog": "Журнал",
+  "TrayExit": "Остановить и выйти",
+  "TrayForceStop": "Штатная остановка не подтверждена. Принудительно завершить только наш энкодер?",
+  "TrayNoLog": "Журнал отсутствует.",
+  "TrayExited": "Энкодер завершился (код {0}). Автоматического перезапуска нет.",
+  "TrayCloseFirst": "Сначала выберите «Остановить и выйти» в трее."
 }

@@ -15,3 +15,5 @@ The project's own code is licensed under GPL-3.0-only. Third-party components re
 ## Installation (local test package)
 
 Extract the complete ZIP into a dedicated folder where you want to use it. Run `Install.bat`, choose a language, and follow the prompts. No second installation folder is created. `Configure.bat` reconfigures, `Start.bat` starts playback, and `Uninstall.bat` removes project files. A public binary release is not available yet.
+
+After setup, `Start.bat` opens the tray application with the encoder stopped by default. Start/stop/exit from the tray menu. Windows startup and automatic encoder startup are independent, both off by default. Settings are stored in `config.json`; audio endpoints are revalidated on the next encoder start. Select Stop and exit before reconfiguration or removal. Windows output selection remains manual.

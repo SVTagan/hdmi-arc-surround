@@ -7,6 +7,7 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
+. (Join-Path $root 'src\TraySupport.ps1')
 . (Join-Path $root 'src\ProjectConfig.ps1')
 . (Join-Path $root 'src\VbCable.ps1')
 . (Join-Path $root 'src\AudioEndpoints.ps1')
@@ -15,7 +16,10 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\AudioConfiguration.ps1')
 $Language=Get-LocalLanguage $root $Language
 $msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+$lock=$null
 try {
+    $lock=Enter-LocalAppLock
+    if (-not $lock) { throw $msg.TrayCloseFirst }
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
         $PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) { throw $msg.Platform }
     if (Test-VbCableAdministrator) { throw $msg.LocalNotAdmin }
@@ -86,3 +90,4 @@ try {
     exit 0
 }
 catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); exit 1 }
+finally { Exit-LocalAppLock $lock }
