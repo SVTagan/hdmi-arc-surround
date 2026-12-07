@@ -119,6 +119,13 @@ namespace HdmiArcSurround
         // PS must independently validate the exact endpoint and format first.
         public static SpeakerPolicyResult SetRenderSpeakers(string renderId)
         {
+            return SetRenderSpeakers(renderId, false);
+        }
+
+        // A fresh installation can have no speaker property. Accept only a
+        // successful VT_EMPTY read matching an independently observed absence.
+        public static SpeakerPolicyResult SetRenderSpeakers(string renderId, bool expectedMissing)
+        {
             if (IntPtr.Size != 8 || String.IsNullOrEmpty(renderId) ||
                 !renderId.StartsWith("{0.0.0.00000000}.", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expected a render endpoint on x64.");
@@ -139,9 +146,17 @@ namespace HdmiArcSurround
                 int hr = policy.GetPropertyValue(renderId, 0, key, value);
                 result.ReadHResult = "0x" + unchecked((uint)hr).ToString("X8");
                 result.ValueType = (ushort)Marshal.ReadInt16(value);
-                if (hr != 0 || result.ValueType != 19) return result;
-                result.Before = unchecked((uint)Marshal.ReadInt32(value, 8));
-                if (result.Before != 3) return result;
+                if (hr != 0) return result;
+                if (expectedMissing)
+                {
+                    if (result.ValueType != 0) return result;
+                }
+                else
+                {
+                    if (result.ValueType != 19) return result;
+                    result.Before = unchecked((uint)Marshal.ReadInt32(value, 8));
+                    if (result.Before != 3) return result;
+                }
                 PropVariantClear(value);
                 clear = false;
                 Marshal.Copy(BuildSpeakerValue(), 0, value, 24);

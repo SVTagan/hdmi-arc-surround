@@ -43,5 +43,10 @@
   "EndpointPrivacyPending": "Capture access has not been tested yet. Windows may require microphone permission for the encoder.",
   "EndpointSelectionOnly": "Diagnostic selection only: Windows settings and files have not been changed.",
   "EndpointRegularRenderMissing": "Regular VB-CABLE input not found; only CABLE In 16ch was detected. Check playback devices.",
-  "EndpointRenderAutomatic": "Regular VB-CABLE input selected automatically using its stock name: {0}."
+  "EndpointRenderAutomatic": "Regular VB-CABLE input selected automatically using its stock name: {0}.",
+  "FormatReady": "Both VB-CABLE endpoints match the verified 5.1 / 48 kHz / 24-bit configuration. Capture permission and playback have not been tested.",
+  "FormatPlan": "Planned changes",
+  "FormatWarning": "Close apps using VB-CABLE. An undocumented Windows API will be used only for the selected VB-CABLE endpoints. A failure may leave partial configuration; no automatic retry or rollback.",
+  "FormatConsent": "Configure CABLE Input and CABLE Output? [y/N]",
+  "FormatManual": "Automatic configuration not verified. In mmsys.cpl configure regular CABLE Input for 5.1 with all speakers, CABLE Output for 6 channels, 24 bits, 48000 Hz. Repeat the check without -Apply. Do not change other devices."
 }

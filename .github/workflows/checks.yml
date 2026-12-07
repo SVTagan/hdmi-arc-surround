@@ -41,3 +41,7 @@ jobs:
       - name: Test speaker mask safeguards
         shell: powershell
         run: .\tests\Test-RenderSpeakers.ps1
+
+      - name: Test combined audio configuration
+        shell: powershell
+        run: .\tests\Test-AudioConfiguration.ps1
