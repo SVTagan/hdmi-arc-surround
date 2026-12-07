@@ -7,9 +7,7 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
-$geo=$null
-if ($Language -eq 'auto') { try { $geo=(Get-WinHomeLocation -ErrorAction Stop).GeoId } catch {} }
-$Language=Get-VbCableSetupLanguage -Language $Language -GeoId $geo
+$Language=Get-LocalLanguage $root $Language
 $msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 
 . (Join-Path $root 'src\VbCable.ps1')
@@ -24,12 +22,15 @@ try {
     $dir=Join-Path $root 'runtime\encoder'
     [void](Assert-PlainLocalDirectory $dir)
     $archive=Join-Path $root ('vendor\'+(Get-EncoderPackageSpec).Name)
+    Write-VbCableStatus INFO $msg.StartCheckingFiles
     Assert-InstalledEncoderFiles $archive $dir
     $saved=Read-InstalledEncoderConfig (Join-Path $dir 'hdmi-arc-surround.conf')
-    $pair=Get-VbConfigurationSnapshot
+    Write-VbCableStatus INFO $msg.StartCheckingAudio
+    $inventory=@(Get-AudioEndpointInventory)
+    $pair=Get-VbConfigurationSnapshot -Inventory $inventory
     Add-Type -Path (Join-Path $root 'src\CaptureFormatPolicy.cs')
     if ((Get-VbFormatPlan $pair).State -ne 'Ready' -or $pair.Capture.Id -cne $saved.CaptureId) { throw $msg.StartReconfigure }
-    $outputs=@(Get-AudioEndpointInventory | Where-Object { $_.Id -ceq $saved.OutputId })
+    $outputs=@($inventory | Where-Object { $_.Id -ceq $saved.OutputId })
     if ($outputs.Count -ne 1 -or -not (Test-EncoderOutputStillValid $outputs[0] $outputs)) { throw $msg.StartReconfigure }
     Write-VbCableStatus INFO (Get-EncoderSignalPath $pair $outputs[0] $msg.EncoderSignalPath)
     Write-VbCableStatus INFO $msg.StartNotice
@@ -41,7 +42,7 @@ try {
         $code=$LASTEXITCODE
     }
     finally { Pop-Location; $ErrorActionPreference='Stop' }
-    if ($code -ne 0) { Write-VbCableStatus WARN $msg.StartReconfigure; exit $code }
+    if ($code -ne 0) { Write-VbCableStatus WARN $msg.StartReconfigure; [void](Read-Host $msg.RemoveClose); exit $code }
     exit 0
 }
-catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); exit 1 }
+catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); [void](Read-Host $msg.RemoveClose); exit 1 }

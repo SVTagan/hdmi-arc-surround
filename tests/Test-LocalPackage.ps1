@@ -54,12 +54,16 @@ try {
     }
     $archive=Join-Path $source ('vendor\'+(Get-EncoderPackageSpec).Name)
     Compress-Archive -Path (Join-Path $fixture '*') -DestinationPath $archive
-    $installed=New-LocalInstallation $source $parent
-    Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'HDMI ARC Surround')
+    $installed=Join-Path $parent 'Portable arbitrary name'
+    [void][IO.Directory]::CreateDirectory($installed)
+    Copy-LocalPackageFiles $source $installed
+    Initialize-LocalInstallation $installed ru
+    Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'Portable arbitrary name')
     Assert-Equal 'marker installed' ([IO.File]::ReadAllText((Join-Path $installed '.hdmi-arc-install'))) 'HDMI-ARC-SURROUND-LOCAL-1'
+    Assert-Equal 'chosen language persisted' (Get-LocalLanguage $installed auto) ru
     Assert-Equal 'script copied' (Test-Path -LiteralPath (Join-Path $installed 'src\fixture.ps1')) $true
     $refused=$false
-    try { [void](New-LocalInstallation $source $parent) } catch { $refused=$true }
+    try { Initialize-LocalInstallation $installed en } catch { $refused=$true }
     Assert-Equal 'existing installation refused' $refused $true
     $runtime=Join-Path $installed 'runtime'
     $first=New-EncoderInstalledDirectory $archive $runtime 'config1'

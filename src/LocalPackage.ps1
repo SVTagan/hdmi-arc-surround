@@ -59,27 +59,66 @@ function Copy-LocalPackageFiles {
     Assert-LocalPackageArchives $Destination
 }
 
-function New-LocalInstallation {
-    param([string]$Source,[string]$Parent)
-    $parentPath=Assert-PlainLocalDirectory $Parent
-    $target=Join-Path $parentPath 'HDMI ARC Surround'
-    if (Test-Path -LiteralPath $target) { throw 'Installation directory already exists. Use its Configure.bat; no files overwritten.' }
-    Assert-LocalPackageArchives $Source
-    $stage=Join-Path $parentPath ('.hdmi-arc-stage-'+[Guid]::NewGuid().ToString('N'))
-    if (Test-Path -LiteralPath $stage) { throw 'Staging directory collision.' }
-    [void][IO.Directory]::CreateDirectory($stage)
-    try {
-        Copy-LocalPackageFiles $Source $stage
-        [IO.File]::WriteAllText((Join-Path $stage '.hdmi-arc-install'),'HDMI-ARC-SURROUND-LOCAL-1',[Text.Encoding]::ASCII)
-        # Remember only files/directories created by this installation.
-        $owned=@(Get-ChildItem -LiteralPath $stage -Recurse -Force | ForEach-Object { $_.FullName.Substring($stage.Length+1) })
-        [IO.File]::WriteAllLines((Join-Path $stage '.installed-files'),[string[]]$owned,[Text.Encoding]::UTF8)
-        [IO.Directory]::Move($stage,$target)
-        $target
+# Record only files explicitly admitted into the distributable package.
+# The unpacked folder itself is the installation directory.
+function Initialize-LocalInstallation {
+    param([string]$Root,[ValidateSet('ru','en')][string]$Language)
+    $Root=Assert-PlainLocalDirectory $Root
+    Assert-LocalPackageArchives $Root
+    $marker=Join-Path $Root '.hdmi-arc-install'
+    if (Test-Path -LiteralPath $marker) { throw 'Already configured; use Configure.bat.' }
+    $owned=@()
+    foreach ($name in (Get-LocalPackageFiles)) {
+        $path=Join-Path $Root $name
+        $item=Get-Item -LiteralPath $path -ErrorAction Stop
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
+        $owned+=$name
+        if ($item.PSIsContainer) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $path -Force)) {
+                if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
+                if ($file.PSIsContainer) { continue }
+                if ($name -eq 'vendor') {
+                    if ($file.Name -notin @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name)) { continue }
+                }
+                elseif ($file.Extension -notin @('.ps1','.cs','.json')) { continue }
+                $owned+=($name+'\'+$file.Name)
+            }
+        }
     }
-    catch {
-        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
-        throw
+    # Refuse foreign files rather than treating an arbitrary directory as ours.
+    foreach ($item in @(Get-ChildItem -LiteralPath $Root -Recurse -Force)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+            $item.FullName.Substring($Root.Length+1) -notin $owned) {
+            throw 'Extract the distribution ZIP into its own empty directory.'
+        }
+    }
+    [IO.File]::WriteAllLines((Join-Path $Root '.installed-files'),[string[]]($owned+@('.hdmi-arc-install','.language')),[Text.Encoding]::UTF8)
+    [IO.File]::WriteAllText((Join-Path $Root '.language'),$Language,[Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText($marker,'HDMI-ARC-SURROUND-LOCAL-1',[Text.Encoding]::ASCII)
+}
+
+function Get-LocalLanguage {
+    param([string]$Root,[string]$Language='auto',[switch]$Choose)
+    if ($Language -in @('ru','en')) { return $Language }
+    $file=Join-Path $Root '.language'
+    if (-not $Choose -and (Test-Path -LiteralPath $file -PathType Leaf)) {
+        $saved=[IO.File]::ReadAllText($file)
+        if ($saved -in @('ru','en')) { return $saved }
+    }
+    $geo=$null
+    try { $geo=(Get-WinHomeLocation -ErrorAction Stop).GeoId } catch {}
+    $default=Get-VbCableSetupLanguage -Language auto -GeoId $geo
+    if (-not $Choose) { return $default }
+    $number=if ($default -eq 'ru') {'1'} else {'2'}
+    while ($true) {
+        Write-Host ('1. '+[string]::Concat([char[]]@(1056,1091,1089,1089,1082,1080,1081)))
+        Write-Host '2. English'
+        $choice=Read-Host "Language / Yazyk [$number]"
+        switch ($choice) {
+            '1' { return 'ru' }
+            '2' { return 'en' }
+            '' { return $default }
+        }
     }
 }
 
@@ -112,8 +151,7 @@ function Assert-LocalInstallation {
     param([string]$Root)
     [void](Assert-PlainLocalDirectory $Root)
     $marker=Join-Path $Root '.hdmi-arc-install'
-    if ((Split-Path -Leaf $Root) -ne 'HDMI ARC Surround' -or
-        -not (Test-Path -LiteralPath $marker -PathType Leaf) -or
+    if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or
         [IO.File]::ReadAllText($marker) -cne 'HDMI-ARC-SURROUND-LOCAL-1') { throw 'Not an installed project directory.' }
 }
 

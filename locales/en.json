@@ -65,10 +65,9 @@
   "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry.",
   "EncoderSignalPath": "Audio path: {0} (playback) -> {1} (capture) -> AC3 Encoder -> {2} (AC3 output).",
   "LocalNotAdmin": "Run setup as a regular user. Elevation is requested only for the driver.",
-  "LocalParent": "Enter an existing local directory (e.g. D:\\); HDMI ARC Surround will be created inside it",
   "LocalDestination": "Installation folder: {0}",
-  "LocalConsent": "Create the folder and start setup? [y/N]",
-  "LocalNotInstalled": "Run Install.bat from the extracted package.",
+  "LocalConsent": "Configure the project in this folder? [y/N]",
+  "LocalNotInstalled": "Extract the package into its own folder and run Install.bat.",
   "LocalRestart": "Restart Windows, then open Configure.bat in the installation folder.",
   "LocalTv": "Turn on the TV and receiver, and activate HDMI.",
   "LocalTvReady": "Devices connected? [y/N]",
@@ -80,5 +79,7 @@
   "RemoveNotice": "Folder {0} will be moved to the Windows Recycle Bin. Select a regular playback output first (not VB-CABLE). The VB-CABLE driver and Windows settings are retained because other apps may use them. If no longer needed, remove the cable separately using the original VB-Audio setup as administrator and restart as instructed.",
   "RemoveConsent": "Move project files to the Recycle Bin? [y/N]",
   "RemoveDone": "Project files moved to the Recycle Bin. VB-CABLE was retained.",
-  "RemoveClose": "Press Enter to close the window"
+  "RemoveClose": "Press Enter to close the window",
+  "StartCheckingFiles": "Checking encoder files...",
+  "StartCheckingAudio": "Checking audio endpoints..."
 }

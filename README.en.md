@@ -11,3 +11,7 @@ This project aims to simplify installation and configuration of that setup on Wi
 [🇷🇺 Русский](README.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 The project's own code is licensed under GPL-3.0-only. Third-party components retain their respective licenses.
+
+## Installation (local test package)
+
+Extract the complete ZIP into a dedicated folder where you want to use it. Run `Install.bat`, choose a language, and follow the prompts. No second installation folder is created. `Configure.bat` reconfigures, `Start.bat` starts playback, and `Uninstall.bat` removes project files. A public binary release is not available yet.

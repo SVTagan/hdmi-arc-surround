@@ -42,7 +42,8 @@ function Get-VbFormatPlan {
 }
 
 function Get-VbConfigurationSnapshot {
-    $rows=@(Get-AudioEndpointInventory)
+    param([object[]]$Inventory)
+    $rows=if ($PSBoundParameters.ContainsKey('Inventory')) { @($Inventory) } else { @(Get-AudioEndpointInventory) }
     $pair=Get-StockVbFormatPair $rows
     if (-not $pair) { throw 'Stock VB-CABLE pair not uniquely identified.' }
     $media=@(Get-VbCableMediaInventory)
