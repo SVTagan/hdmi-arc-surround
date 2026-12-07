@@ -58,7 +58,7 @@
   "CaptureProbeOK": "Capture initialization in this PowerShell process succeeded. engine.exe access and actual playback still need verification.",
   "CaptureProbeUnknown": "Unable to confirm capture initialization. Check the error code, endpoint state and apps using VB-CABLE.",
   "EncoderAlreadyRunning": "An engine.exe process is running. Stop it yourself before the trial.",
-  "EncoderTrialNotice": "The encoder will run for {0} seconds. Close apps holding HDMI exclusively. In mmsys.cpl, select Playback -> regular CABLE Input -> Configure -> Test. For game and app audio, select regular CABLE Input in the Windows audio output menu yourself. The script does not change the default output. A separate runtime folder with configuration will be created.",
+  "EncoderTrialNotice": "The encoder will run for {0} seconds. Close apps holding HDMI exclusively. Test all six channels via mmsys.cpl on {1}. For games and apps, select that device in the Windows audio output menu yourself. The script does not change the default output.",
   "EncoderTrialConsent": "Start the playback trial? [y/N]",
   "EncoderChanged": "Endpoint or state changed. Trial cancelled.",
   "EncoderCompleted": "The encoder started and completed the trial. Confirm all speakers audibly.",
@@ -106,5 +106,6 @@
   "TrayForceStop": "Graceful stop not confirmed. Force-stop only our encoder?",
   "TrayNoLog": "No log available.",
   "TrayExited": "Encoder exited (code {0}). No automatic restart.",
-  "TrayCloseFirst": "Select Stop and exit in the tray first."
+  "TrayCloseFirst": "Select Stop and exit in the tray first.",
+  "EncoderSpeakerCheck": "Before the trial, open mmsys.cpl: Playback -> {0} -> Configure. Check 5.1, center, subwoofer and rear pair. On the next page, check the full-range speaker settings. To pass the full frequency range through the virtual cable when the AV receiver handles bass management, select both groups (front and surround speakers). Complete the wizard manually if needed. Do not change physical endpoint settings."
 }

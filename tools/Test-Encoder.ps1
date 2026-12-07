@@ -41,7 +41,8 @@ try {
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
     $config=New-EncoderConfigText $pair.Capture.Id $output.Id
     Write-VbCableStatus INFO (Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath)
-    Write-VbCableStatus INFO ($msg.EncoderTrialNotice -f $DurationSeconds)
+    Write-VbCableStatus INFO ($msg.EncoderSpeakerCheck -f $pair.Render.Name)
+    Write-VbCableStatus INFO ($msg.EncoderTrialNotice -f $DurationSeconds,$pair.Render.Name)
     if ((Read-Host $msg.EncoderTrialConsent) -ne 'y') { exit 3 }
     if ($Installed) {
         $trial=New-EncoderInstalledDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config

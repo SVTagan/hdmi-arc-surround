@@ -43,4 +43,8 @@ foreach ($lang in @('ru','en')) {
     $msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $path=Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath
     Assert-Equal "$lang signal path includes all stages in order" ($path -match 'CABLE Input.*CABLE Output.*AC3 Encoder.*Smart TV') $true
+    $speaker=$msg.EncoderSpeakerCheck -f 'Renamed virtual input'
+    $trial=$msg.EncoderTrialNotice -f 60,'Renamed virtual input'
+    Assert-Equal "$lang speaker check names selected device" ($speaker.Contains('Renamed virtual input') -and $speaker.Contains('mmsys.cpl')) $true
+    Assert-Equal "$lang trial notice duration and selected device" ($trial.Contains('60') -and $trial.Contains('Renamed virtual input')) $true
 }
