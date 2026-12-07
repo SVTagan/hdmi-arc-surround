@@ -60,8 +60,12 @@ function Get-VbCableSetupLanguage {
 
 # Recheck all levels before offering the vendor installer; failure is never absence.
 function Get-VbCableSetupDecision {
-    param([switch]$IncludeDriverStore)
+    param([switch]$IncludeDriverStore, $WarningMessages)
     $present = Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
+    if ($WarningMessages) {
+        if ($present.Warnings -contains 'NonHealthyMatchingMedia') { Write-Warning $WarningMessages.WarnNonHealthy }
+        if ($present.Warnings -contains 'IncompleteMediaInventory') { Write-Warning $WarningMessages.WarnIncomplete }
+    }
     if ($present.State -ne 'NotPresent') {
         return Get-VbCableInstallAssessment -PresentMedia $present
     }

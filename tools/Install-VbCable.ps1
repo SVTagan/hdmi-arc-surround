@@ -28,7 +28,7 @@ try {
         $PSVersionTable.PSVersion.Major -ne 5) { throw $messages.Platform }
 
     if (-not $VerifyPackageOnly) {
-        $decision = Get-VbCableSetupDecision
+        $decision = Get-VbCableSetupDecision -WarningMessages $messages
         if ($decision -eq 'SkipToEndpointCheck') {
             Write-Host $messages.Skip
             exit 0
@@ -45,7 +45,7 @@ try {
             $child = Start-Process -FilePath $exe -ArgumentList $argsLine -Verb RunAs -Wait -PassThru -ErrorAction Stop
             exit $child.ExitCode
         }
-        $decision = Get-VbCableSetupDecision -IncludeDriverStore
+        $decision = Get-VbCableSetupDecision -IncludeDriverStore -WarningMessages $messages
         if ($decision -eq 'SkipToEndpointCheck') {
             Write-Host $messages.Skip
             exit 0
@@ -76,7 +76,7 @@ try {
         }
         else {
             # Refresh inventory after confirmation. Never launch on stale approval.
-            $decision = Get-VbCableSetupDecision -IncludeDriverStore
+            $decision = Get-VbCableSetupDecision -IncludeDriverStore -WarningMessages $messages
             if ($decision -eq 'SkipToEndpointCheck') {
                 Write-Host $messages.Skip
                 $exitCode = 0

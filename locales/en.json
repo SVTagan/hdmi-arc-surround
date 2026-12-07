@@ -9,5 +9,7 @@
   "VendorExit": "Vendor Setup closed; exit code: {0}. This does not confirm installation success.",
   "Restart": "If Setup reported success, restart Windows manually and run this tool again. If cancelled or failed, inspect the result before retrying. No restart is forced.",
   "Error": "Unable to continue: {0}",
-  "Cleanup": "Temporary package directory could not be removed: {0}"
+  "Cleanup": "Temporary package directory could not be removed: {0}",
+  "WarnNonHealthy": "An additional VB-CABLE MEDIA instance is not healthy. No automatic repair will be attempted.",
+  "WarnIncomplete": "Some MEDIA hardware IDs could not be read."
 }
