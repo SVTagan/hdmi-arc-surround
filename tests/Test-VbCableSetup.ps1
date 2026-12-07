@@ -64,7 +64,7 @@ Assert-Equal 'DISM queried once' $script:storeCalls 1
 # Pure result protocol and elevation arguments; no real UAC or Setup.
 foreach ($fixture in @(
     @{Code=0;Key='Skip';Exit=0}, @{Code=2;Key='Blocked';Exit=2},
-    @{Code=20;Key='ArchiveFailed';Exit=1}, @{Code=21;Key='ExtractFailed';Exit=1},
+    @{Code=20;Key='ArchiveCopyFailed';Exit=1}, @{Code=28;Key='ArchiveMissing';Exit=1}, @{Code=29;Key='ArchiveHashFailed';Exit=1}, @{Code=21;Key='ExtractFailed';Exit=1},
     @{Code=22;Key='SignatureFailed';Exit=1}, @{Code=23;Key='SetupFailed';Exit=1},
     @{Code=24;Key='SetupUncertain';Exit=2}, @{Code=25;Key='InstalledPendingRestart';Exit=4},
     @{Code=26;Key='WorkerFailed';Exit=1}, @{Code=27;Key='VerifiedOnly';Exit=0},
@@ -126,13 +126,13 @@ function Get-VbCableSetupDecision {
     return $d
 }
 function New-VbCableStage { param([switch]$Elevated) 'C:\fixture-stage' }
-function Copy-Item { param($LiteralPath,$Destination,$ErrorAction) }
+function Copy-Item { param($LiteralPath,$Destination,$ErrorAction) if ($script:failAt -eq 'copy') { throw 'fixture copy' } }
 function Assert-VbCableArchive { param($Path) if ($script:failAt -eq 'hash') { throw 'fixture hash' } }
 function Expand-Archive { param($LiteralPath,$DestinationPath,$ErrorAction) if ($script:failAt -eq 'extract') { throw 'fixture extract' } }
 function Assert-VbCableExtractedPackage { param($Directory) if ($script:failAt -eq 'signature') { throw 'fixture signature' } }
 function Invoke-VbCableVendorSetup { param($Directory,$Mode) $script:launches++; return $script:vendorExit }
 function Test-VbCableFreshInstallation { param($Present,$Registered,$Store) return $script:fresh }
-function Test-Path { param($LiteralPath,$PathType) $true }
+function Test-Path { param($LiteralPath,$PathType,$ErrorAction) return (-not ($script:failAt -eq 'missing' -and $PathType -eq 'Leaf')) }
 function Remove-Item {
     param($LiteralPath,[switch]$Recurse,[switch]$Force,$ErrorAction)
     $script:cleanupCalls++
@@ -156,7 +156,7 @@ Reset-WorkerFixture
 $script:decisions=@('OfferSetup','NeedsAttention')
 Assert-Equal 'changed inventory blocks' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 2
 Assert-Equal 'changed inventory no launch' $script:launches 0
-foreach ($case in @(@{Stage='hash';Code=20},@{Stage='extract';Code=21},@{Stage='signature';Code=22})) {
+foreach ($case in @(@{Stage='copy';Code=20},@{Stage='hash';Code=29},@{Stage='extract';Code=21},@{Stage='signature';Code=22})) {
     Reset-WorkerFixture
     $script:failAt=$case.Stage
     Assert-Equal "worker $($case.Stage) failure" (Invoke-VbCableSetupWork -Archive 'fixture.zip') $case.Code
@@ -178,3 +178,17 @@ Assert-Equal 'verify-only no launch' $script:launches 0
 Reset-WorkerFixture
 $script:failAt='cleanup'
 Assert-Equal 'cleanup warning preserves detected state' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 1025
+
+Reset-WorkerFixture
+$script:failAt='missing'
+Assert-Equal 'missing source archive distinct result' (Invoke-VbCableSetupWork -Archive 'fixture.zip' -VerifyPackageOnly) 28
+Assert-Equal 'missing source no cleanup required' $script:cleanupCalls 0
+Assert-Equal 'missing source no setup' $script:launches 0
+foreach ($code in @(20,21,22,28,29,1029)) {
+    Assert-Equal "package failure $code no driver inspection hint" (Get-VbCableWorkerResult $code).Inspect $false
+}
+foreach ($code in @(2,23,24,26)) {
+    Assert-Equal "driver state $code inspection hint" (Get-VbCableWorkerResult $code).Inspect $true
+}
+Assert-Equal 'hash failure not verified' (Get-VbCableWorkerResult 29).Hash $false
+Assert-Equal 'hash failure cleanup warning retained' (Get-VbCableWorkerResult 1029).Cleanup $true

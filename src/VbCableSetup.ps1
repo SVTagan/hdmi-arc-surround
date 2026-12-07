@@ -103,18 +103,21 @@ function Test-VbCableFreshInstallation {
 }
 
 # Fixed worker result codes, no writable result file or arbitrary command channel.
-# 0 skip, 2 blocked, 20 archive, 21 extract, 22 signatures,
+# 0 skip, 2 blocked, 20 staging/copy, 21 extract, 22 signatures,
 # 23 vendor error, 24 vendor closed / state uncertain, 25 detected (restart),
-# 26 preflight/worker error, 27 verified-only. +1000 cleanup warning.
+# 26 preflight/worker error, 27 verified-only, 28 missing archive, 29 hash check.
+# +1000 cleanup warning.
 function Get-VbCableWorkerResult {
     param([int]$Code)
-    $cleanup = ($Code -ge 1000 -and $Code -le 1027)
+    $cleanup = ($Code -ge 1000 -and $Code -le 1029)
     if ($cleanup) { $Code -= 1000 }
     $key = 'WorkerFailed'; $exitCode = 1; $hash = $false; $signatures = $false
     switch ($Code) {
         0 { $key='Skip'; $exitCode=0 }
         2 { $key='Blocked'; $exitCode=2 }
-        20 { $key='ArchiveFailed' }
+        20 { $key='ArchiveCopyFailed' }
+        28 { $key='ArchiveMissing' }
+        29 { $key='ArchiveHashFailed' }
         21 { $key='ExtractFailed'; $hash=$true }
         22 { $key='SignatureFailed'; $hash=$true }
         23 { $key='SetupFailed'; $hash=$true; $signatures=$true }
@@ -123,7 +126,8 @@ function Get-VbCableWorkerResult {
         26 { $key='WorkerFailed' }
         27 { $key='VerifiedOnly'; $exitCode=0; $hash=$true; $signatures=$true }
     }
-    [pscustomobject]@{ Key=$key; ExitCode=$exitCode; Hash=$hash; Signatures=$signatures; Cleanup=$cleanup }
+    $inspect = $Code -in @(2,23,24,26) -or $key -eq 'WorkerFailed'
+    [pscustomobject]@{ Key=$key; ExitCode=$exitCode; Hash=$hash; Signatures=$signatures; Cleanup=$cleanup; Inspect=$inspect }
 }
 
 function New-VbCableStage {
@@ -161,9 +165,11 @@ function Invoke-VbCableSetupWork {
             if ($decision -ne 'OfferSetup') { return 2 }
         }
         $code = 20
+        if (-not (Test-Path -LiteralPath $Archive -PathType Leaf -ErrorAction Stop)) { return 28 }
         $stage = New-VbCableStage -Elevated:(-not $VerifyPackageOnly)
         $copy = Join-Path $stage 'VBCABLE_Driver_Pack46.zip'
         Copy-Item -LiteralPath $Archive -Destination $copy -ErrorAction Stop
+        $code = 29
         Assert-VbCableArchive -Path $copy
         $code = 21
         $extracted = Join-Path $stage 'package'

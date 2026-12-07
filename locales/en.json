@@ -17,7 +17,6 @@
   "Working": "Checking and preparing VB-CABLE. Approve UAC if requested.",
   "ElevationCancelled": "UAC request cancelled.",
   "Blocked": "Setup blocked: existing package, device or uncertain state.",
-  "ArchiveFailed": "Unable to prepare Pack46 or confirm its SHA-256.",
   "ExtractFailed": "Unable to extract the verified Pack46 archive.",
   "SignatureFailed": "Unable to confirm all three Authenticode signatures.",
   "SetupFailed": "VB-CABLE Setup failed or could not start.",
@@ -25,5 +24,8 @@
   "InstalledPendingRestart": "One healthy VB-CABLE device and one version 3.5.2.0 package detected. Audio endpoints still need verification.",
   "WorkerFailed": "Unable to complete elevated inspection or obtain the expected result.",
   "InspectBeforeRetry": "Run Inspect-VbCablePackage.ps1 as administrator before trying again.",
-  "CleanupWorker": "Unable to fully remove the temporary package directory."
+  "CleanupWorker": "Unable to fully remove the temporary package directory.",
+  "ArchiveMissing": "Archive vendor\\VBCABLE_Driver_Pack46.zip not found. Place the original archive in the project's vendor folder.",
+  "ArchiveCopyFailed": "Unable to prepare the temporary directory or copy Pack46. Check file access and available disk space.",
+  "ArchiveHashFailed": "Unable to confirm Pack46 SHA-256. Check that the original, unmodified archive of the required version is used."
 }

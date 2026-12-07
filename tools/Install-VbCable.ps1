@@ -83,7 +83,7 @@ try {
     if ($result.ExitCode -eq 4) {
         Write-VbCableStatus WARN $messages.Restart
     }
-    elseif ($result.ExitCode -eq 2 -or $result.ExitCode -eq 1) {
+    elseif (-not $VerifyPackageOnly -and $result.Inspect) {
         Write-VbCableStatus INFO $messages.InspectBeforeRetry
     }
     if ($result.Cleanup) { Write-VbCableStatus WARN $messages.CleanupWorker }
