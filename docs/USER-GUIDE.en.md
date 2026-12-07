@@ -138,6 +138,10 @@ The installation archive is verified using SHA-256. The expected Authenticode si
 
 VB-CABLE is installed using the original vendor installer in silent mode.
 
+VB-CABLE is developed by VB-Audio Software and distributed as Donationware. If you find the driver useful, you can support its developer.
+
+Official website: https://www.vb-cable.com/
+
 ### 4.3. Restart
 
 If a new VB-CABLE instance has been installed, finish the installer session and restart Windows.
@@ -797,7 +801,7 @@ Create a `vendor` directory in the project root.
 Obtain the original archives:
 
 - [VB-CABLE Pack46](https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip);
-- [Virtual AC3 Encoder 0.1.5](https://github.com/strepto42/virtual-ac3-encoder/releases).
+- [Virtual AC3 Encoder 0.1.5](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5).
 
 Place the archives in the directory without extracting or modifying them:
 
@@ -828,6 +832,8 @@ CI tests and experimental development tools are not included in the user package
 Extract the resulting package into a dedicated directory and proceed with installation according to section 4.
 
 Building a package for local use does not grant permission to publicly redistribute third-party components.
+
+The planned public package will include the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Users will obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` archive themselves from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5). Preparation of this package is not yet complete.
 
 ## 16. Security and limitations
 
@@ -872,6 +878,12 @@ No mandatory internet connection is required for normal installation of the asse
 Compatibility with different hardware configurations and future Windows updates is not guaranteed.
 
 ### Disclaimer of warranty and limitation of liability
+
+HDMI ARC Surround is intended for personal, non-commercial use at home.
+
+The project does not implement its own AC3 codec. Audio encoding is performed by third-party software distributed under its own license terms.
+
+HDMI ARC Surround is not affiliated with, certified by or endorsed by Dolby Laboratories. References to Dolby Digital are solely for describing technical compatibility.
 
 The application is provided as is, without warranty. Use, driver installation and changes to system settings are at the user's own risk. To the extent permitted by applicable law, the author is not liable for equipment damage, data loss, system malfunction or other losses arising from use of the application. See sections 15–17 of the [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html).
 

@@ -2,7 +2,7 @@
   "Platform": "Use 64-bit Windows PowerShell 5.1 on an x64 system.",
   "Skip": "VB-CABLE MEDIA is available. Setup skipped; audio endpoints still need verification.",
   "Attention": "Setup not started. Existing or uncertain driver state: {0}.",
-  "Donationware": "VB-CABLE by VB-Audio Software is donationware. Original project and donations: https://www.vb-cable.com/",
+  "Donationware": "VB-CABLE is developed by VB-Audio Software and distributed as Donationware. If you find the driver useful, you can support its developer. Official website: https://www.vb-cable.com/",
   "Restart": "Restart Windows manually, then run this tool again. Restore the previous audio output if needed. No restart is forced.",
   "Error": "Unable to continue: {0}",
   "WarnNonHealthy": "An additional VB-CABLE MEDIA instance is not healthy. No automatic repair will be attempted.",

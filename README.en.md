@@ -80,6 +80,8 @@ Installation takes place directly in the extracted directory. No additional appl
 
 The source repository contains no third-party binaries. Until a ready-to-use release is published, [local assembly from source](docs/USER-GUIDE.en.md#15-local-package-build) is available.
 
+The planned public package will include the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Users will obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` archive themselves from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5). Preparation of this package is not yet complete.
+
 ## Operation
 
 After running `Start.bat`, the application appears in the system tray. The encoder is stopped by default.
@@ -129,6 +131,10 @@ The project uses:
 - [Virtual AC3 Encoder](https://github.com/strepto42/virtual-ac3-encoder) — AC3 encoding and transmission.
 - [FFmpeg](https://ffmpeg.org/) — libraries used by Virtual AC3 Encoder.
 
+VB-CABLE is developed by VB-Audio Software and distributed as Donationware. If you find the driver useful, you can support its developer.
+
+Official website: https://www.vb-cable.com/
+
 HDMI ARC Surround is an independent integration project and does not represent the developers of these components.
 
 ## License
@@ -140,5 +146,11 @@ Third-party components retain their respective license terms.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for additional information.
 
 ### Disclaimer of warranty and limitation of liability
+
+HDMI ARC Surround is intended for personal, non-commercial use at home.
+
+The project does not implement its own AC3 codec. Audio encoding is performed by third-party software distributed under its own license terms.
+
+HDMI ARC Surround is not affiliated with, certified by or endorsed by Dolby Laboratories. References to Dolby Digital are solely for describing technical compatibility.
 
 The application is provided as is, without warranty. Use, driver installation and changes to system settings are at the user's own risk. To the extent permitted by applicable law, the author is not liable for equipment damage, data loss, system malfunction or other losses arising from use of the application. See sections 15–17 of the [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html).
