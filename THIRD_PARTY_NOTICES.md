@@ -7,7 +7,7 @@ HDMI ARC Surround is an independent integration project. No third-party binaries
 - [FFmpeg](https://ffmpeg.org/) — libraries used by Virtual AC3 Encoder; see [FFmpeg legal information](https://ffmpeg.org/legal.html). The identified upstream binary build uses LGPLv3 or later and includes other dependencies under their respective terms.
 - Microsoft Visual C++ Runtime DLLs supplied in the upstream encoder archive retain their own Microsoft license terms.
 
-The planned public package will contain the original, unmodified VB-CABLE Pack46 archive, subject to final package verification. Virtual AC3 Encoder and its libraries will not be distributed by this project; users will obtain the pinned original archive separately from upstream. Local package assembly remains available for personal use and does not grant redistribution rights for those binaries. No public binary package has been released at this stage.
+The public package is prepared with the original, unmodified VB-CABLE Pack46 archive, subject to final package verification. Virtual AC3 Encoder and its libraries are excluded from public packages; users obtain the pinned original archive separately from upstream. Local package assembly remains available for personal use and does not grant redistribution rights for those binaries. No public binary package has been released at this stage.
 
 Third-party software retains its own licensing terms. The project's GPLv3 license applies to its own code, not to independent third-party components.
 

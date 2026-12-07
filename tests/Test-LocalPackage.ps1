@@ -61,6 +61,45 @@ try {
     }
     $archive=Join-Path $source ('vendor\'+(Get-EncoderPackageSpec).Name)
     Compress-Archive -Path (Join-Path $fixture '*') -DestinationPath $archive
+    # Exercise public packaging with the full upstream archive present in source.
+    # Foreign binary names in vendor and runtime must not enter the ZIP.
+    [IO.File]::WriteAllText((Join-Path $source 'vendor\unexpected.dll'),'foreign')
+    $public=Join-Path $parent 'HDMI-ARC-Surround'
+    [void][IO.Directory]::CreateDirectory($public)
+    Copy-LocalPackageFiles $source $public -PublicPackage
+    Assert-Equal 'public VB-CABLE included' (Test-Path -LiteralPath (Join-Path $public 'vendor\VBCABLE_Driver_Pack46.zip')) $true
+    Assert-Equal 'public encoder excluded despite source archive' (Test-Path -LiteralPath (Join-Path $public ('vendor\'+(Get-EncoderPackageSpec).Name))) $false
+    Assert-Equal 'public foreign DLL excluded' (Test-Path -LiteralPath (Join-Path $public 'vendor\unexpected.dll')) $false
+    $publicZip=Join-Path $base 'public.zip'
+    Compress-Archive -LiteralPath $public -DestinationPath $publicZip
+    Assert-PublicPackageZip $publicZip
+    Write-Host 'PASS public ZIP exact whitelist'
+    $refused=$false
+    try { Initialize-LocalInstallation $public ru } catch { $refused=$true }
+    Assert-Equal 'public install without encoder blocked' $refused $true
+    Assert-Equal 'missing encoder leaves no marker' (Test-Path -LiteralPath (Join-Path $public '.hdmi-arc-install')) $false
+    $publicEncoder=Join-Path $public ('vendor\'+(Get-EncoderPackageSpec).Name)
+    Copy-Item -LiteralPath $archive -Destination $publicEncoder
+    $unsafeZip=Join-Path $base 'unsafe.zip'
+    Compress-Archive -LiteralPath $public -DestinationPath $unsafeZip
+    $refused=$false
+    try { Assert-PublicPackageZip $unsafeZip } catch { $refused=$true }
+    Assert-Equal 'ZIP containing encoder rejected' $refused $true
+    Initialize-LocalInstallation $public en
+    Assert-Equal 'public install after user adds encoder' (Test-Path -LiteralPath (Join-Path $public '.hdmi-arc-install')) $true
+    Assert-LocalRemovalScope $public
+    Write-Host 'PASS user-supplied encoder admitted to removal scope'
+    $withoutEncoder=Join-Path $parent 'public without upstream'
+    [void][IO.Directory]::CreateDirectory($withoutEncoder)
+    $savedArchive=$archive+'.saved'
+    Move-Item -LiteralPath $archive -Destination $savedArchive
+    try {
+        Copy-LocalPackageFiles $source $withoutEncoder -PublicPackage
+        Assert-Equal 'public build needs no encoder source' (Test-Path -LiteralPath (Join-Path $withoutEncoder 'vendor\VBCABLE_Driver_Pack46.zip')) $true
+        $refused=$false
+        try { Assert-LocalPackageArchives $source } catch { $refused=$true }
+        Assert-Equal 'full local build still requires encoder' $refused $true
+    } finally { Move-Item -LiteralPath $savedArchive -Destination $archive }
     $installed=Join-Path $parent 'Portable arbitrary name'
     [void][IO.Directory]::CreateDirectory($installed)
     Copy-LocalPackageFiles $source $installed

@@ -115,6 +115,10 @@ Do not use:
 
 Installation takes place in situ. The extracted directory is the permanent application directory.
 
+The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Before installation, obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place it unextracted in the `vendor` directory of the extracted package. Installation then requires no internet connection.
+
+Do not extract the encoder archive or download a different version. If the package was assembled locally as described in section 15 and the archive is already in `vendor`, no additional download is required.
+
 ### 4.2. Initial installation
 
 Run `Install.bat` as a regular user, without selecting “Run as administrator”.
@@ -833,7 +837,7 @@ Extract the resulting package into a dedicated directory and proceed with instal
 
 Building a package for local use does not grant permission to publicly redistribute third-party components.
 
-The planned public package will include the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Users will obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` archive themselves from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5). Preparation of this package is not yet complete.
+The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Before installation, obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place it unextracted in the `vendor` directory of the extracted package. Installation then requires no internet connection.
 
 ## 16. Security and limitations
 

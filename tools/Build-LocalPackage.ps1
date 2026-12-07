@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 SVTagan
-# Local test archive only; not a redistribution approval or public release.
+# Local full package by default; -PublicPackage excludes the upstream encoder.
+# Preparation only. No download, upload or redistribution approval.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$OutputPath)
+param([Parameter(Mandatory=$true)][string]$OutputPath,[switch]$PublicPackage)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\VbCableSetup.ps1')
@@ -15,14 +16,15 @@ try {
         throw 'Choose a new ZIP output path.'
     }
     $parent=Assert-PlainLocalDirectory ([IO.Path]::GetDirectoryName($output))
-    Assert-LocalPackageArchives $root
+    Assert-LocalPackageArchives $root -PublicPackage:$PublicPackage
     $stage=Join-Path $parent ('.hdmi-arc-build-'+[Guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($stage)
     $package=Join-Path $stage 'HDMI-ARC-Surround'
     [void][IO.Directory]::CreateDirectory($package)
-    Copy-LocalPackageFiles $root $package
+    Copy-LocalPackageFiles $root $package -PublicPackage:$PublicPackage
     $zip=Join-Path $stage 'package.zip'
     Compress-Archive -LiteralPath $package -DestinationPath $zip -CompressionLevel Fastest -ErrorAction Stop
+    if ($PublicPackage) { Assert-PublicPackageZip $zip }
     [IO.File]::Move($zip,$output)
     Get-FileHash -LiteralPath $output -Algorithm SHA256
     exit 0

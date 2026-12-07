@@ -69,18 +69,19 @@ The application is not intended to convert stereo audio into artificial surround
 
 1. Obtain the complete application ZIP package.
 2. Extract it into a dedicated directory on a local disk.
-3. Run `Install.bat` without elevation.
-4. Select the interface language.
-5. Follow the installer instructions.
-6. If the driver is installed, restart Windows and resume with `Configure.bat`.
-7. Confirm correct playback of all six channels.
-8. Run `Start.bat`.
+3. Download [Virtual AC3 Encoder 0.1.5](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place `virtual-ac3-encoder-0.1.5-win64.zip` unextracted in the `vendor` directory (unless already included in a locally assembled package).
+4. Run `Install.bat` without elevation.
+5. Select the interface language.
+6. Follow the installer instructions.
+7. If the driver is installed, restart Windows and resume with `Configure.bat`.
+8. Confirm correct playback of all six channels.
+9. Run `Start.bat`.
 
 Installation takes place directly in the extracted directory. No additional application copy is created.
 
 The source repository contains no third-party binaries. Until a ready-to-use release is published, [local assembly from source](docs/USER-GUIDE.en.md#15-local-package-build) is available.
 
-The planned public package will include the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Users will obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` archive themselves from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5). Preparation of this package is not yet complete.
+The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Before installation, obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place it unextracted in the `vendor` directory of the extracted package. Installation then requires no internet connection.
 
 ## Operation
 

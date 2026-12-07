@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 SVTagan
-# Local development packaging only. Does not publish or download third-party files.
+# Local and public package preparation. Does not publish or download third-party files.
 
 function Get-LocalPackageFiles {
     @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md',
@@ -10,7 +10,7 @@ function Get-LocalPackageFiles {
 # Explicit distribution contents; developer-only format-write experiments
 # and the package builder itself remain in the source repository.
 function Get-LocalPackageChildFiles {
-    param([ValidateSet('src','locales','tools','vendor','docs','assets')][string]$Directory)
+    param([ValidateSet('src','locales','tools','vendor','docs','assets')][string]$Directory,[switch]$PublicPackage)
     switch ($Directory) {
         'src' { @('AudioConfiguration.ps1','AudioEndpoints.ps1','AudioFormatAssessment.ps1',
             'CaptureFormatPolicy.cs','CoreAudio.cs','Encoder.ps1','EndpointSelection.ps1',
@@ -22,7 +22,10 @@ function Get-LocalPackageChildFiles {
             'Install-VbCable.ps1','Remove-VbCable.ps1','Start-Local.ps1','Test-Encoder.ps1',
             'Uninstall-Local.ps1','Inspect-AudioEndpoints.ps1','Inspect-VbCable.ps1',
             'Inspect-VbCablePackage.ps1','Select-AudioEndpoints.ps1') }
-        'vendor' { @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name) }
+        'vendor' {
+            'VBCABLE_Driver_Pack46.zip'
+            if (-not $PublicPackage) { (Get-EncoderPackageSpec).Name }
+        }
         'docs' { @('USER-GUIDE.ru.md','USER-GUIDE.en.md') }
         'assets' { @('waveform.svg','flag-ru.svg','flag-en.svg',
             'tray-menu.ru.svg','encoder-states.ru.svg','signal-path.ru.svg','tray-menu.en.svg','encoder-states.en.svg','signal-path.en.svg') }
@@ -30,9 +33,9 @@ function Get-LocalPackageChildFiles {
 }
 
 function Assert-LocalPackageArchives {
-    param([string]$Root)
+    param([string]$Root,[switch]$PublicPackage)
     Assert-VbCableArchive (Join-Path $Root 'vendor\VBCABLE_Driver_Pack46.zip')
-    [void](Test-EncoderArchive (Join-Path $Root ('vendor\'+(Get-EncoderPackageSpec).Name)))
+    if (-not $PublicPackage) { [void](Test-EncoderArchive (Join-Path $Root ('vendor\'+(Get-EncoderPackageSpec).Name))) }
 }
 
 function Assert-PlainLocalDirectory {
@@ -61,7 +64,7 @@ function Assert-DedicatedInstallationDirectory {
 }
 
 function Copy-LocalPackageFiles {
-    param([string]$Source,[string]$Destination)
+    param([string]$Source,[string]$Destination,[switch]$PublicPackage)
     # Destination is a fresh staging directory; never merge with an existing installation.
     foreach ($name in (Get-LocalPackageFiles)) {
         $path=Join-Path $Source $name
@@ -71,7 +74,7 @@ function Copy-LocalPackageFiles {
             if (-not $item.PSIsContainer) { throw "Expected package directory: $name" }
             $target=Join-Path $Destination $name
             [void][IO.Directory]::CreateDirectory($target)
-            foreach ($child in (Get-LocalPackageChildFiles $name)) {
+            foreach ($child in (Get-LocalPackageChildFiles $name -PublicPackage:$PublicPackage)) {
                 $file=Get-Item -LiteralPath (Join-Path $path $child) -Force -ErrorAction Stop
                 if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
                     throw "Invalid package file: $name\$child"
@@ -84,7 +87,40 @@ function Copy-LocalPackageFiles {
             Copy-Item -LiteralPath $path -Destination $Destination -ErrorAction Stop
         }
     }
-    Assert-LocalPackageArchives $Destination
+    Assert-LocalPackageArchives $Destination -PublicPackage:$PublicPackage
+}
+
+# Validate the actual ZIP before moving a public package to its output path.
+# Only explicitly allowed files and their parent directories may be present.
+function Assert-PublicPackageZip {
+    param([string]$Path)
+    $prefix='HDMI-ARC-Surround/'
+    $files=@()
+    $directories=@($prefix)
+    foreach ($name in (Get-LocalPackageFiles)) {
+        if ($name -in @('src','locales','tools','vendor','docs','assets')) {
+            $directories+=($prefix+$name+'/')
+            foreach ($child in (Get-LocalPackageChildFiles $name -PublicPackage)) {
+                $files+=($prefix+$name+'/'+$child)
+            }
+        } else { $files+=($prefix+$name) }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip=[IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $seen=@{}
+        foreach ($entry in $zip.Entries) {
+            $name=$entry.FullName.Replace('\','/')
+            if ($seen.ContainsKey($name)) { throw "Duplicate public ZIP entry: $name" }
+            $seen[$name]=$true
+            if ($name.EndsWith('/')) {
+                if ($name -cnotin $directories -or $entry.Length -ne 0) { throw "Unexpected public ZIP directory: $name" }
+            } elseif ($name -cnotin $files) { throw "Unexpected public ZIP file: $name" }
+        }
+        foreach ($name in $files) {
+            if (-not $seen.ContainsKey($name)) { throw "Missing public ZIP file: $name" }
+        }
+    } finally { $zip.Dispose() }
 }
 
 # Record only files explicitly admitted into the distributable package.

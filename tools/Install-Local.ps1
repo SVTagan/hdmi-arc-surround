@@ -13,6 +13,10 @@ try {
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
         $PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) { throw $msg.Platform }
     if (Test-VbCableAdministrator) { throw $msg.LocalNotAdmin }
+    $encoderName=(Get-EncoderPackageSpec).Name
+    if (-not (Test-Path -LiteralPath (Join-Path $root ('vendor\'+$encoderName)) -PathType Leaf)) {
+        throw $msg.LocalEncoderMissing
+    }
     Write-VbCableStatus INFO ($msg.LocalDestination -f $root)
     if ((Read-Host $msg.LocalConsent) -ne 'y') { exit 3 }
     if (Test-Path -LiteralPath (Join-Path $root '.hdmi-arc-install')) {
