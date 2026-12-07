@@ -1,0 +1,76 @@
+name: Verify official VB-CABLE package
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-vbcable.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify original Pack46 and Windows 10/11 driver catalog
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . .\src\VbCableSetup.ps1
+          $temp = Join-Path $env:RUNNER_TEMP ('vbcable-verify-' + [Guid]::NewGuid().ToString('N'))
+          $vendor = Join-Path $PWD 'vendor'
+          if (Test-Path -LiteralPath $vendor) { throw 'Unexpected vendor directory in checkout.' }
+          [void][IO.Directory]::CreateDirectory($temp)
+          try {
+              [void][IO.Directory]::CreateDirectory($vendor)
+              $archive = Join-Path $vendor 'VBCABLE_Driver_Pack46.zip'
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              Invoke-WebRequest -UseBasicParsing -Uri 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip' -OutFile $archive -TimeoutSec 90
+              Get-FileHash -LiteralPath $archive -Algorithm SHA256
+              Assert-VbCableArchive $archive
+              Write-Host 'PASS official archive matches pinned SHA-256'
+              $extracted = Join-Path $temp 'extracted'
+              Expand-Archive -LiteralPath $archive -DestinationPath $extracted
+              Assert-VbCableExtractedPackage $extracted
+              Write-Host 'PASS original Authenticode signatures'
+              $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+              $signTool = Get-ChildItem -LiteralPath $sdk -Directory |
+                  Sort-Object Name -Descending |
+                  ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' } |
+                  Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+                  Select-Object -First 1
+              if (-not $signTool) { throw 'Windows SDK SignTool not found.' }
+              $inf = Join-Path $extracted 'vbMmeCable64_win10.inf'
+              $cat = Join-Path $extracted 'vbaudio_cable64_win10.cat'
+              # Check the INF plus the files it declares for both supported architectures.
+              $members = @('vbMmeCable64_win10.inf','vbaudio_cable64_win10.sys','vbaudio_cable64arm_win10.sys')
+              $sourceSection = $false
+              $sourceCount = 0
+              foreach ($line in (Get-Content -LiteralPath $inf)) {
+                  $clean = ($line -split ';',2)[0].Trim()
+                  if ($clean -match '^\[([^\]]+)\]$') {
+                      $sourceSection = $Matches[1] -match '^SourceDisksFiles(?:\..+)?$'
+                  } elseif ($sourceSection -and $clean -match '^([^=]+)=') {
+                      $name = $Matches[1].Trim().Trim('"')
+                      if ($name -notmatch '^[A-Za-z0-9_.-]+$') { throw "Unresolved INF source file: $name" }
+                      $members += $name
+                      $sourceCount++
+                  }
+              }
+              if (-not $sourceCount) { throw 'No INF source files found.' }
+              foreach ($name in ($members | Sort-Object -Unique)) {
+                  $file = Join-Path $extracted $name
+                  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing catalog member: $name" }
+                  & $signTool verify /kp /v /c $cat $file
+                  if ($LASTEXITCODE -ne 0) { throw "Catalog verification failed: $name" }
+                  Write-Host "PASS catalog member $name"
+              }
+              # Build into temporary storage only; never upload or publish vendor binaries.
+              $output = Join-Path $temp 'HDMI-ARC-Surround-public.zip'
+              & .\tools\Build-LocalPackage.ps1 -PublicPackage -OutputPath $output
+              if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output -PathType Leaf)) { throw 'Public build failed.' }
+              Write-Host 'PASS real Pack46 public package built without encoder'
+          } finally {
+              if (Test-Path -LiteralPath $vendor) { Remove-Item -LiteralPath $vendor -Recurse -Force }
+              if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
+          }
