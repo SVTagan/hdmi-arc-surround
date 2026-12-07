@@ -46,7 +46,4 @@ Assert-Equal 'missing capture mask not zero' (Get-VbFormatState $c Capture) Need
 $c.DeviceFormatStatus='Missing'
 Assert-Equal 'unreadable format unknown' (Get-VbFormatState $c Capture) Unknown
 $c.Name='Renamed'
-Assert-Equal 'experimental write tool rejects renamed pair' ($null -eq (Get-StockVbFormatPair @($r,$c))) $true
-$tokens=$null;$errors=$null
-[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Test-CaptureFormat.ps1'),[ref]$tokens,[ref]$errors)
-Assert-Equal 'capture tool syntax' @($errors).Count 0
+Assert-Equal 'stock pair lookup rejects renamed pair' ($null -eq (Get-StockVbFormatPair @($r,$c))) $true

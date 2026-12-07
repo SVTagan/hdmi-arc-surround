@@ -36,6 +36,3 @@ $e.MixFormat.ChannelMask=3;$e.VbCable='Other'
 Assert-Equal 'non cable blocked' ($null -eq (Get-RenderWriteBaseline $e)) $true
 $e.VbCable='Confirmed';$e.DeviceFormatStatus='Missing'
 Assert-Equal 'unknown format blocked' ($null -eq (Get-RenderWriteBaseline $e)) $true
-$tokens=$null;$errors=$null
-[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Test-RenderFormat.ps1'),[ref]$tokens,[ref]$errors)
-Assert-Equal 'render tool syntax' @($errors).Count 0

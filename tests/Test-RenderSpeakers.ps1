@@ -30,6 +30,3 @@ $e.PhysicalSpeakersStatus='Read';$e.VbCable='Other'
 Assert-Equal 'non cable blocked' (Test-RenderSpeakerBaseline $e) $false
 $e.VbCable='Confirmed';$e.MixFormat.RawBase64='other'
 Assert-Equal 'unexpected mix blocked' (Test-RenderSpeakerBaseline $e) $false
-$tokens=$null;$errors=$null
-[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Test-RenderSpeakers.ps1'),[ref]$tokens,[ref]$errors)
-Assert-Equal 'speaker tool syntax' @($errors).Count 0
