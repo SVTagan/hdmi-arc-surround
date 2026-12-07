@@ -1,23 +1,156 @@
-# HDMI ARC Surround
+# <img src="assets/waveform.svg" width="32" height="32" alt=""> HDMI ARC Surround
 
-I wanted to play PC games with real 5.1 surround sound while keeping the PC connected directly to the TV for video. My AV receiver supports HDMI ARC, but Windows exposes only stereo PCM through the TV.
+[<img src="assets/flag-ru.svg" width="24" height="16" alt=""> Русский](README.md)
 
-Using VB-CABLE and [Virtual AC3 Encoder](https://github.com/strepto42/virtual-ac3-encoder), I was able to send six-channel audio as Dolby Digital through the TV to the receiver, without changing the HDMI connections.
+Multichannel 5.1 audio from a Windows PC to an AV receiver through a television with HDMI ARC.
 
-This project aims to simplify installation and configuration of that setup on Windows 11 x64, with Windows 10 22H2 x64 compatibility as a target.
+## Purpose
 
-**Status:** in development. Clean installation and automatic 5.1 format/channel configuration have been tested on one Windows 11 x64 system; no public binary release yet. Windows 10 has not been physically tested. Compatibility depends on the HDMI/ARC audio path.
+When a PC is connected directly to a television via HDMI, Windows may identify the television as a stereo PCM device even if the connected AV receiver supports multichannel audio.
 
-[🇷🇺 Русский](README.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+HDMI ARC Surround addresses this limitation by capturing multichannel PCM audio, encoding it to Dolby Digital (AC3) in real time, and transmitting it over HDMI.
 
-The project's own code is licensed under GPL-3.0-only. Third-party components retain their respective licenses.
+No changes to the video connection topology are required.
 
-## Installation (local test package)
+### Connection topology
 
-Extract the complete ZIP into a dedicated folder where you want to use it. Run `Install.bat`, choose a language, and follow the prompts. No second installation folder is created. `Configure.bat` reconfigures, `Start.bat` opens the tray application, and `Uninstall.bat` removes project files. A public binary release is not available yet.
+```text
+PC ─── HDMI ───► Television ─── HDMI ARC ───► AV receiver
+```
 
-After setup, `Start.bat` opens the tray application with the encoder stopped by default. Start/stop/exit from the tray menu. Windows startup and automatic encoder startup are independent, both off by default. Settings are stored in `config.json`; audio endpoints are revalidated on the next encoder start. Select Stop and exit before reconfiguration or removal. Windows output selection remains manual.
+### Audio signal path
 
-### Check speaker configuration
+```text
+Game / application
+        │
+        ▼
+VB-CABLE Input (PCM 5.1)
+        │
+        ▼
+VB-CABLE Output
+        │
+        ▼
+Virtual AC3 Encoder (Dolby Digital 5.1)
+        │
+        ▼
+HDMI → TV → ARC → AV receiver
+```
 
-Before the playback trial, open `mmsys.cpl` → Playback → selected regular VB-CABLE input → Configure. Check 5.1, center, subwoofer and rear pair. On the next page, check the full-range speakers: to pass the full frequency range through the virtual cable when the AV receiver handles bass management, select both front and surround groups. Complete the wizard manually if needed. The program does not change full-range settings automatically or configure the receiver's physical speakers. Then test all six channels. [Windows property documentation](https://learn.microsoft.com/en-us/windows/win32/coreaudio/pkey-audioendpoint-fullrangespeakers).
+## Features
+
+- Automatic detection and installation of VB-CABLE with user consent.
+- Third-party component integrity checks.
+- Detection of audio endpoints and compatible AC3 outputs.
+- Automatic 5.1 configuration.
+- Support for renamed audio endpoints.
+- Real-time AC3 encoding.
+- Trial playback with channel verification.
+- Encoder control through the system tray.
+- Light and dark interface themes.
+- Application startup with Windows.
+- Independent automatic encoder startup.
+- JSON configuration.
+- Encoder log.
+- Russian and English interfaces.
+- Offline installation without a mandatory internet connection.
+- Application removal with optional VB-CABLE removal.
+
+## System requirements
+
+| Component | Requirement |
+|---|---|
+| Operating system | Windows 11 x64 |
+| Windows 10 | 22H2 x64, not physically verified |
+| PowerShell | Windows PowerShell 5.1 x64 |
+| Runtime | .NET Framework |
+| Connection | HDMI, HDMI ARC or a compatible AC3 signal path |
+| Audio system | Dolby Digital 5.1 decoding |
+| Administrator privileges | Audio driver installation and removal |
+
+AC3 transmission depends on the graphics card, audio driver, television, receiver and hardware configuration.
+
+## Audio parameters
+
+| Parameter | Value |
+|---|---|
+| Channels | 5.1 |
+| Sample rate | 48 kHz |
+| Virtual endpoint format | PCM, 24-bit |
+| Encoding format | AC3 |
+| Bitrate | 640 kbit/s |
+| Output mode | WASAPI Exclusive |
+| Upmix | Disabled |
+
+The application is not intended to convert stereo audio into artificial surround sound.
+
+## Installation
+
+1. Obtain the complete application ZIP package.
+2. Extract it into a dedicated directory on a local disk.
+3. Run `Install.bat` without elevation.
+4. Select the interface language.
+5. Follow the installer instructions.
+6. If the driver is installed, restart Windows and resume with `Configure.bat`.
+7. Confirm correct playback of all six channels.
+8. Run `Start.bat`.
+
+Installation takes place directly in the extracted directory. No additional application copy is created.
+
+The source repository contains no third-party binaries. Until a ready-to-use release is published, [local assembly from source](docs/USER-GUIDE.en.md#15-local-package-build) is available.
+
+## Operation
+
+After running `Start.bat`, the application appears in the system tray. The encoder is stopped by default.
+
+To use multichannel audio:
+
+1. Turn on the television and AV receiver.
+2. Start the encoder through the application context menu.
+3. Select the regular `CABLE Input` as the Windows playback endpoint.
+
+To return to normal audio, stop the encoder and select the required Windows playback endpoint.
+
+The application does not automatically change the system default audio output.
+
+## Controls
+
+| Command | Purpose |
+|---|---|
+| `Install.bat` | Initial installation |
+| `Configure.bat` | Reconfiguration |
+| `Start.bat` | Launch application |
+| `Uninstall.bat` | Remove application |
+
+Control the running application through its system tray context menu.
+
+See the [user guide](docs/USER-GUIDE.en.md) for detailed instructions.
+
+## Limitations
+
+- Automatic configuration uses some undocumented Windows interfaces. Compatibility with future OS updates is not guaranteed.
+- The encoder uses the selected HDMI audio output in exclusive mode.
+- Automatic recovery following hardware disconnection is not implemented.
+- Dolby Atmos, DTS, Dolby TrueHD and 7.1 audio are not supported by this configuration.
+- Physical testing has been performed on one Windows 11 x64 system. Operation on other hardware configurations is not guaranteed.
+
+## Third-party components
+
+The project uses:
+
+- [VB-CABLE](https://vb-audio.com/Cable/) — a virtual audio driver by VB-Audio Software.
+- [Virtual AC3 Encoder](https://github.com/strepto42/virtual-ac3-encoder) — AC3 encoding and transmission.
+- [FFmpeg](https://ffmpeg.org/) — libraries used by Virtual AC3 Encoder.
+
+HDMI ARC Surround is an independent integration project and does not represent the developers of these components.
+
+## License
+
+HDMI ARC Surround source code is licensed under the [GNU General Public License v3.0 only](LICENSE).
+
+Third-party components retain their respective license terms.
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for additional information.
+
+### Disclaimer of warranty and limitation of liability
+
+The application is provided as is, without warranty. Use, driver installation and changes to system settings are at the user's own risk. To the extent permitted by applicable law, the author is not liable for equipment damage, data loss, system malfunction or other losses arising from use of the application. See sections 15–17 of the [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html).

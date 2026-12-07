@@ -4,13 +4,13 @@
 
 function Get-LocalPackageFiles {
     @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md',
-      'src','locales','tools','vendor')
+      'src','locales','tools','vendor','docs','assets')
 }
 
 # Explicit distribution contents; developer-only format-write experiments
 # and the package builder itself remain in the source repository.
 function Get-LocalPackageChildFiles {
-    param([ValidateSet('src','locales','tools','vendor')][string]$Directory)
+    param([ValidateSet('src','locales','tools','vendor','docs','assets')][string]$Directory)
     switch ($Directory) {
         'src' { @('AudioConfiguration.ps1','AudioEndpoints.ps1','AudioFormatAssessment.ps1',
             'CaptureFormatPolicy.cs','CoreAudio.cs','Encoder.ps1','EndpointSelection.ps1',
@@ -23,6 +23,8 @@ function Get-LocalPackageChildFiles {
             'Uninstall-Local.ps1','Inspect-AudioEndpoints.ps1','Inspect-VbCable.ps1',
             'Inspect-VbCablePackage.ps1','Select-AudioEndpoints.ps1') }
         'vendor' { @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name) }
+        'docs' { @('USER-GUIDE.ru.md','USER-GUIDE.en.md') }
+        'assets' { @('waveform.svg','flag-ru.svg','flag-en.svg') }
     }
 }
 
@@ -64,7 +66,7 @@ function Copy-LocalPackageFiles {
         $path=Join-Path $Source $name
         $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected reparse point: $name" }
-        if ($name -in @('src','locales','tools','vendor')) {
+        if ($name -in @('src','locales','tools','vendor','docs','assets')) {
             if (-not $item.PSIsContainer) { throw "Expected package directory: $name" }
             $target=Join-Path $Destination $name
             [void][IO.Directory]::CreateDirectory($target)
@@ -99,7 +101,7 @@ function Initialize-LocalInstallation {
         $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
         $owned+=$name
-        if ($name -in @('src','locales','tools','vendor')) {
+        if ($name -in @('src','locales','tools','vendor','docs','assets')) {
             if (-not $item.PSIsContainer) { throw "Expected package directory: $name" }
             foreach ($child in (Get-LocalPackageChildFiles $name)) {
                 $file=Get-Item -LiteralPath (Join-Path $path $child) -Force -ErrorAction Stop

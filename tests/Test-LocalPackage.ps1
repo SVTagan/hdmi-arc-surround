@@ -44,10 +44,10 @@ try {
     $fixture=Join-Path $base 'fixture'
     foreach ($folder in @($source,$parent,$fixture)) { [void][IO.Directory]::CreateDirectory($folder) }
     foreach ($name in (Get-LocalPackageFiles)) {
-        if ($name -in @('src','locales','tools','vendor')) { [void][IO.Directory]::CreateDirectory((Join-Path $source $name)) }
+        if ($name -in @('src','locales','tools','vendor','docs','assets')) { [void][IO.Directory]::CreateDirectory((Join-Path $source $name)) }
         else { [IO.File]::WriteAllText((Join-Path $source $name),'fixture') }
     }
-    foreach ($folder in @('src','locales','tools')) {
+    foreach ($folder in @('src','locales','tools','docs','assets')) {
         foreach ($name in (Get-LocalPackageChildFiles $folder)) {
             [IO.File]::WriteAllText((Join-Path $source "$folder\$name"),'fixture')
         }
@@ -64,6 +64,9 @@ try {
     $installed=Join-Path $parent 'Portable arbitrary name'
     [void][IO.Directory]::CreateDirectory($installed)
     Copy-LocalPackageFiles $source $installed
+    Assert-Equal 'Russian guide included' (Test-Path -LiteralPath (Join-Path $installed 'docs\USER-GUIDE.ru.md')) $true
+    Assert-Equal 'English guide included' (Test-Path -LiteralPath (Join-Path $installed 'docs\USER-GUIDE.en.md')) $true
+    Assert-Equal 'documentation icon included' (Test-Path -LiteralPath (Join-Path $installed 'assets\waveform.svg')) $true
     Assert-Equal 'developer experiment excluded' (Test-Path -LiteralPath (Join-Path $installed 'tools\Test-CaptureFormat.ps1')) $false
     Assert-Equal 'builder excluded from end user package' (Test-Path -LiteralPath (Join-Path $installed 'tools\Build-LocalPackage.ps1')) $false
     Assert-Equal 'unrecognized source script excluded' (Test-Path -LiteralPath (Join-Path $installed 'src\private-notes.ps1')) $false
@@ -156,10 +159,31 @@ finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 
 # Verify every declared source and tool actually exists in the checkout.
 $checkout=Split-Path -Parent $PSScriptRoot
-foreach ($folder in @('src','locales','tools')) {
+foreach ($folder in @('src','locales','tools','docs','assets')) {
     foreach ($name in (Get-LocalPackageChildFiles $folder)) {
         # Test fixture above overrides Test-Path only in the setup test process,
         # not in this script.
         Assert-Equal "distribution $folder/$name exists" ([IO.File]::Exists((Join-Path $checkout "$folder\$name"))) $true
+    }
+}
+
+
+# Verify local Markdown links and image sources, including section anchors.
+foreach ($doc in @('README.md','README.en.md','docs\USER-GUIDE.ru.md','docs\USER-GUIDE.en.md')) {
+    $file=Join-Path $checkout $doc
+    $body=[IO.File]::ReadAllText($file)
+    $links=@([regex]::Matches($body,'\]\(([^)\s]+)\)|\bsrc="([^"]+)"'))
+    foreach ($match in $links) {
+        $url=if ($match.Groups[1].Success) {$match.Groups[1].Value} else {$match.Groups[2].Value}
+        if ($url -match '^[a-zA-Z][a-zA-Z0-9+.-]*:') { continue }
+        $parts=$url.Split('#',2)
+        $target=if ($parts[0]) {Join-Path (Split-Path -Parent $file) $parts[0]} else {$file}
+        Assert-Equal "$doc local link $url" ([IO.File]::Exists($target)) $true
+        if ($parts.Length -eq 2 -and $parts[1]) {
+            $headings=@([regex]::Matches([IO.File]::ReadAllText($target),'(?m)^#{1,6}\s+(.+)$') | ForEach-Object {
+                ($_.Groups[1].Value.ToLowerInvariant() -replace '[^\p{L}\p{N}\s_-]','') -replace '\s','-'
+            })
+            Assert-Equal "$doc anchor $url" ($parts[1] -in $headings) $true
+        }
     }
 }
