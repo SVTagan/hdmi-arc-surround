@@ -35,7 +35,7 @@ try {
     }
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
     $config=New-EncoderConfigText $pair.Capture.Id $output.Id
-    Write-Host ('[INFO] {0} -> {1}' -f $pair.Capture.Name,$output.Name)
+    Write-VbCableStatus INFO (Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath)
     Write-VbCableStatus INFO ($msg.EncoderTrialNotice -f $DurationSeconds)
     if ((Read-Host $msg.EncoderTrialConsent) -ne 'y') { exit 3 }
     $trial=New-EncoderTrialDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config

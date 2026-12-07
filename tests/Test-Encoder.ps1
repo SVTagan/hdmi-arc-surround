@@ -35,3 +35,12 @@ Assert-Equal 'unknown output rejected' (Test-EncoderOutputStillValid $o @($o)) $
 $tokens=$null;$errors=$null
 [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '..\tools\Test-Encoder.ps1'),[ref]$tokens,[ref]$errors)
 Assert-Equal 'encoder tool syntax' @($errors).Count 0
+
+
+$pair=[pscustomobject]@{Render=[pscustomobject]@{Name='CABLE Input'};Capture=[pscustomobject]@{Name='CABLE Output'}}
+$output=[pscustomobject]@{Name='Smart TV'}
+foreach ($lang in @('ru','en')) {
+    $msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $path=Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath
+    Assert-Equal "$lang signal path includes all stages in order" ($path -match 'CABLE Input.*CABLE Output.*AC3 Encoder.*Smart TV') $true
+}

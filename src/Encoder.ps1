@@ -103,3 +103,9 @@ function Get-EncoderRunAssessment {
     if ($ExitCode -eq 0 -and $Started) { return 'Completed' }
     return 'Failed'
 }
+
+
+function Get-EncoderSignalPath {
+    param($Pair,$Output,[string]$Template)
+    $Template -f $Pair.Render.Name,$Pair.Capture.Name,$Output.Name
+}

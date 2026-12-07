@@ -58,9 +58,10 @@
   "CaptureProbeOK": "Capture initialization in this PowerShell process succeeded. engine.exe access and actual playback still need verification.",
   "CaptureProbeUnknown": "Unable to confirm capture initialization. Check the error code, endpoint state and apps using VB-CABLE.",
   "EncoderAlreadyRunning": "An engine.exe process is running. Stop it yourself before the trial.",
-  "EncoderTrialNotice": "The encoder will run for {0} seconds with the selected endpoints. Close apps holding HDMI exclusively. Test speakers in mmsys.cpl. The default audio endpoint is unchanged. A separate runtime folder with the original package and configuration will be created.",
+  "EncoderTrialNotice": "The encoder will run for {0} seconds. Close apps holding HDMI exclusively. In mmsys.cpl, select Playback -> regular CABLE Input -> Configure -> Test. For game and app audio, select regular CABLE Input in the Windows audio output menu yourself. The script does not change the default output. A separate runtime folder with configuration will be created.",
   "EncoderTrialConsent": "Start the playback trial? [y/N]",
   "EncoderChanged": "Endpoint or state changed. Trial cancelled.",
   "EncoderCompleted": "The encoder started and completed the trial. Confirm all speakers audibly.",
-  "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry."
+  "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry.",
+  "EncoderSignalPath": "Audio path: {0} (playback) -> {1} (capture) -> AC3 Encoder -> {2} (AC3 output)."
 }
