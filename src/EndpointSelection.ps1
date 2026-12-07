@@ -57,3 +57,24 @@ function Get-EndpointChoiceIndex {
     if ([int]::TryParse($Answer, [ref]$n) -and $n -ge 1 -and $n -le $Count) { return ($n - 1) }
     return -2
 }
+
+
+# Stock names are role hints only AFTER driver membership and common parent
+# have been confirmed. Never select by substring, order or mix channel count.
+function Get-VbCableRenderChoice {
+    param([AllowEmptyCollection()][object[]]$Candidates = @())
+    $ordinary = @($Candidates | Where-Object {
+        $_.Name -eq 'CABLE Input (VB-Audio Virtual Cable)'
+    })
+    $manual = @($Candidates | Where-Object {
+        $_.Name -ne 'CABLE In 16ch (VB-Audio Virtual Cable)'
+    })
+    # Automatic only for the complete recognizable set of remaining roles.
+    # An unrecognized additional render may be a renamed ordinary endpoint.
+    $automatic = ($ordinary.Count -eq 1 -and $manual.Count -eq 1)
+    [pscustomobject]@{
+        Automatic = $automatic
+        Selected = if ($automatic) { $ordinary[0] } else { $null }
+        Candidates = @($manual)
+    }
+}

@@ -66,3 +66,33 @@ $tokens=$null; $errors=$null
 [void][System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot '..\tools\Select-AudioEndpoints.ps1'),[ref]$tokens,[ref]$errors)
 Assert-Equal 'selection script syntax' @($errors).Count 0
+
+
+# Role hints are tested separately from driver membership classification.
+$render.Name='CABLE Input (VB-Audio Virtual Cable)'
+$render16.Name='CABLE In 16ch (VB-Audio Virtual Cable)'
+$choice=Get-VbCableRenderChoice @($render16,$render)
+Assert-Equal 'stock names automatic irrespective of order' $choice.Automatic $true
+Assert-Equal 'stock ordinary selected' $choice.Selected.Id 'render'
+Assert-Equal 'stock 16ch excluded' $choice.Candidates.Count 1
+$choice=Get-VbCableRenderChoice @($render)
+Assert-Equal 'sole stock ordinary automatic' $choice.Automatic $true
+$choice=Get-VbCableRenderChoice @($render16)
+Assert-Equal 'only 16ch not selected' $choice.Automatic $false
+Assert-Equal 'only 16ch no candidate' $choice.Candidates.Count 0
+$render.Name='Renamed ordinary'
+$choice=Get-VbCableRenderChoice @($render,$render16)
+Assert-Equal 'renamed ordinary explicit' $choice.Automatic $false
+Assert-Equal 'renamed ordinary offered' $choice.Candidates[0].Id 'render'
+$render.Name='CABLE Input (VB-Audio Virtual Cable)'
+$render16.Name='Renamed 16ch'
+$choice=Get-VbCableRenderChoice @($render,$render16)
+Assert-Equal 'unrecognized additional render requires choice' $choice.Automatic $false
+$render16.Name=$render.Name
+$choice=Get-VbCableRenderChoice @($render,$render16)
+Assert-Equal 'duplicate stock names require choice' $choice.Automatic $false
+$render.Name='CABLE Input (VB-Audio Virtual Cable) extra'
+$choice=Get-VbCableRenderChoice @($render)
+Assert-Equal 'substring not automatic' $choice.Automatic $false
+$choice=Get-VbCableRenderChoice @()
+Assert-Equal 'no candidate no automatic' $choice.Automatic $false

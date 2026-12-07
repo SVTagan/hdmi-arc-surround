@@ -41,5 +41,7 @@
   "EndpointOutputPrompt": "Target AC3 output number (0 to cancel)",
   "EndpointSelected": "Selected: input {0}; capture {1}; AC3 output {2}.",
   "EndpointPrivacyPending": "Capture access has not been tested yet. Windows may require microphone permission for the encoder.",
-  "EndpointSelectionOnly": "Diagnostic selection only: Windows settings and files have not been changed."
+  "EndpointSelectionOnly": "Diagnostic selection only: Windows settings and files have not been changed.",
+  "EndpointRegularRenderMissing": "Regular VB-CABLE input not found; only CABLE In 16ch was detected. Check playback devices.",
+  "EndpointRenderAutomatic": "Regular VB-CABLE input selected automatically using its stock name: {0}."
 }

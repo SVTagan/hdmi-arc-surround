@@ -40,9 +40,19 @@ try {
     if ($c.UncertainOutputCount -gt 0) {
         Write-VbCableStatus WARN ($messages.EndpointUnknownOutputWarning -f $c.UncertainOutputCount)
     }
-    Write-VbCableStatus INFO $messages.EndpointRenderExplanation
-    # Always explicit: no stable proof of ordinary input vs 16ch has been found.
-    $render = Read-EndpointChoice -Items $c.Render -Prompt $messages.EndpointRenderPrompt
+    $choice = Get-VbCableRenderChoice -Candidates $c.Render
+    if ($choice.Candidates.Count -eq 0) {
+        Write-VbCableStatus WARN $messages.EndpointRegularRenderMissing
+        exit 2
+    }
+    if ($choice.Automatic) {
+        $render = $choice.Selected
+        Write-VbCableStatus INFO ($messages.EndpointRenderAutomatic -f $render.Name)
+    }
+    else {
+        Write-VbCableStatus INFO $messages.EndpointRenderExplanation
+        $render = Read-EndpointChoice -Items $choice.Candidates -Prompt $messages.EndpointRenderPrompt
+    }
     if ($null -eq $render) { Write-VbCableStatus INFO $messages.Declined; exit 3 }
     if ($c.Output.Count -eq 1) { $output = $c.Output[0] }
     else { $output = Read-EndpointChoice -Items $c.Output -Prompt $messages.EndpointOutputPrompt }

@@ -41,5 +41,7 @@
   "EndpointOutputPrompt": "Номер нужного выхода AC3 (0 — отмена)",
   "EndpointSelected": "Выбраны: вход {0}; запись {1}; выход AC3 {2}.",
   "EndpointPrivacyPending": "Доступ к записи пока не проверен. Windows может требовать разрешение доступа к микрофону для энкодера.",
-  "EndpointSelectionOnly": "Выбор диагностический: настройки Windows и файлы не изменены."
+  "EndpointSelectionOnly": "Выбор диагностический: настройки Windows и файлы не изменены.",
+  "EndpointRegularRenderMissing": "Обычный вход VB-CABLE не обнаружен; найден только CABLE In 16ch. Проверьте устройства воспроизведения.",
+  "EndpointRenderAutomatic": "Обычный вход VB-CABLE определён автоматически по штатному имени: {0}."
 }
