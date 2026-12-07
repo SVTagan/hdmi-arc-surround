@@ -250,6 +250,28 @@ function Get-VbCableRemovalPublishedName {
     return $null
 }
 
+# Literal token replacement: PowerShell examples in the report contain braces.
+function Write-VbCableCleanupReport {
+    param([string]$Path,$Messages,[int]$WorkerCode)
+    if ($WorkerCode -ne 4 -and -not (Get-VbCableRemovalPublishedName $WorkerCode)) {
+        throw 'Invalid removal restart code.'
+    }
+    $name=Get-VbCableRemovalPublishedName $WorkerCode
+    if (-not $name) { $name=[string]$Messages.RemoveInfUnknown }
+    $template=[string]$Messages.RemoveCleanupReport
+    $token='@@PUBLISHED_INF@@'
+    if (-not $name -or ([regex]::Matches($template,[regex]::Escape($token))).Count -ne 1) {
+        throw 'Invalid cleanup report template.'
+    }
+    $body=$template.Replace($token,$name)
+    $file=[IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+        $writer=New-Object IO.StreamWriter($file,[Text.Encoding]::UTF8)
+        try { $writer.WriteLine($body) } finally { $writer.Dispose() }
+    }
+    finally { $file.Dispose() }
+}
+
 function Get-VbCableRemovalInventory {
     $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
     $registered=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory -IncludeNonPresent)

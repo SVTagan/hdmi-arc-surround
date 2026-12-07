@@ -18,8 +18,6 @@ try {
     if ($p.ExitCode -eq 0) { Write-VbCableStatus OK $msg.RemoveCableAbsent }
     elseif ($p.ExitCode -eq 4 -or (Get-VbCableRemovalPublishedName $p.ExitCode)) {
         Write-VbCableStatus WARN $msg.RemoveCableRestart
-        $name=Get-VbCableRemovalPublishedName $p.ExitCode
-        if (-not $name) { $name=$msg.RemoveInfUnknown }
         # Ordinary user writes a unique plain-text report outside the project.
         # Nothing is scheduled or run automatically after reboot.
         $desktop=[Environment]::GetFolderPath('DesktopDirectory')
@@ -27,13 +25,7 @@ try {
             throw 'Desktop directory unavailable; project retained.'
         }
         $report=Join-Path $desktop ('HDMI-ARC-VB-CABLE-cleanup-'+[guid]::NewGuid().ToString('N').Substring(0,8)+'.txt')
-        $body=($msg.RemoveCleanupReport -f $name)
-        $file=[IO.File]::Open($report,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-        try {
-            $writer=New-Object IO.StreamWriter($file,[Text.Encoding]::UTF8)
-            try { $writer.WriteLine($body) } finally { $writer.Dispose() }
-        }
-        finally { $file.Dispose() }
+        Write-VbCableCleanupReport -Path $report -Messages $msg -WorkerCode $p.ExitCode
         Write-VbCableStatus INFO ($msg.RemoveCleanupSaved -f $report)
         exit 4
     }

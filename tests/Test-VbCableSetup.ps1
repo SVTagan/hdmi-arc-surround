@@ -109,6 +109,33 @@ Assert-Equal 'out of range INF uses generic restart' (Get-VbCableRemovalRestartC
 Assert-Equal 'ordinary restart no INF' (Get-VbCableRemovalPublishedName 4) $null
 Assert-Equal 'error no INF' (Get-VbCableRemovalPublishedName 2) $null
 
+# Real localized report generation and disk round-trip, without UAC.
+$reportDir=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-report-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($reportDir)
+try {
+    foreach ($lang in @('ru','en')) {
+        $messages=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($code in @(10028,4)) {
+            $path=Join-Path $reportDir "$lang-$code.txt"
+            Write-VbCableCleanupReport -Path $path -Messages $messages -WorkerCode $code
+            $body=[IO.File]::ReadAllText($path)
+            $name=if ($code -eq 4) { $messages.RemoveInfUnknown } else { 'oem28.inf' }
+            $expected=$messages.RemoveCleanupReport.Replace('@@PUBLISHED_INF@@',$name)+[Environment]::NewLine
+            Assert-Equal "$lang $code report preserved verbatim" $body $expected
+            Assert-Equal "$lang $code report script braces preserved" ($body.Contains('Where-Object { $_.ProviderName') -and $body.Contains('ForEach-Object { $d=$_;')) $true
+            Assert-Equal "$lang $code report token resolved" ($body.Contains('@@PUBLISHED_INF@@')) $false
+            $refused=$false
+            try { Write-VbCableCleanupReport -Path $path -Messages $messages -WorkerCode $code } catch { $refused=$true }
+            Assert-Equal "$lang $code report refuses overwrite" $refused $true
+        }
+    }
+    $path=Join-Path $reportDir 'invalid.txt'
+    $refused=$false
+    try { Write-VbCableCleanupReport -Path $path -Messages $en -WorkerCode 2 } catch { $refused=$true }
+    Assert-Equal 'report refuses non-restart result' $refused $true
+    Assert-Equal 'invalid report not created' (Test-Path -LiteralPath $path) $false
+} finally { Remove-Item -LiteralPath $reportDir -Recurse -Force }
+
 # Mock vendor invocation, including the GUI fallback with no silent arguments.
 function Test-VbCableAdministrator { $true }
 function Assert-VbCableExtractedPackage { param($Directory) }
@@ -206,3 +233,9 @@ Assert-Equal 'hash failure not verified' (Get-VbCableWorkerResult 29).Hash $fals
 Assert-Equal 'hash failure cleanup warning retained' (Get-VbCableWorkerResult 1029).Cleanup $true
 
 
+
+Reset-WorkerFixture
+function Get-VbCableRemovalInventory { 'Absent' }
+Assert-Equal 'already absent removal returns success' (Invoke-VbCableRemovalWork -Archive 'fixture.zip') 0
+Assert-Equal 'already absent removal no vendor launch' $script:launches 0
+Assert-Equal 'already absent removal no stage cleanup' $script:cleanupCalls 0
