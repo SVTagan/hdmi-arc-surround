@@ -148,3 +148,16 @@ function Invoke-VbFormatConfiguration {
     catch { $failure=$_.Exception.Message }
     [pscustomobject]@{State='NeedsManual';Completed=@($completed);Attempted=@($attempted);Error=$failure}
 }
+
+
+# Revalidate the chosen pair immediately before a consented, non-started
+# capture-client initialization. The actual engine executable must be tested separately.
+function Invoke-VbCaptureAccessProbe {
+    param($ExpectedPair)
+    $fresh=Get-VbConfigurationSnapshot
+    if (-not (Test-VbSameConfigurationIdentity $ExpectedPair $fresh) -or
+        (Get-VbFormatPlan $fresh).State -ne 'Ready') {
+        throw 'Selected endpoints changed or are not configured.'
+    }
+    [HdmiArcSurround.CoreAudio]::TestCaptureAccess($fresh.Capture.Id)
+}

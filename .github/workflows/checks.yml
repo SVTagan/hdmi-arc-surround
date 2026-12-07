@@ -45,3 +45,7 @@ jobs:
       - name: Test combined audio configuration
         shell: powershell
         run: .\tests\Test-AudioConfiguration.ps1
+
+      - name: Test capture access classification
+        shell: powershell
+        run: .\tests\Test-CaptureAccess.ps1

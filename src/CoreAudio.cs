@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SVTagan
-// Read-only MMDevice/WASAPI interop. No Initialize, Start, or settings writes.
+// MMDevice/WASAPI diagnostics. Enumeration is read-only. Explicit access probe initializes but never starts capture.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -12,6 +12,8 @@ namespace HdmiArcSurround
     internal interface IMMDeviceEnumerator
     {
         [PreserveSig] int EnumAudioEndpoints(int flow, uint mask, out IMMDeviceCollection devices);
+        [PreserveSig] int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
     }
 
     [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"),
@@ -37,7 +39,7 @@ namespace HdmiArcSurround
      InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     internal interface IAudioClient
     {
-        // Slots preceding IsFormatSupported/GetMixFormat, intentionally never called.
+        // Initialize is used only by the explicit capture-access probe.
         [PreserveSig] int Initialize(int mode, uint flags, long duration, long periodicity,
             IntPtr format, IntPtr session);
         [PreserveSig] int GetBufferSize(out uint frames);
@@ -84,6 +86,13 @@ namespace HdmiArcSurround
         public uint? ChannelMask { get; set; }
         public string SubFormat { get; set; }
         public string RawBase64 { get; set; }
+    }
+
+    public sealed class CaptureAccessResult
+    {
+        public string State { get; set; }
+        public string Stage { get; set; }
+        public string HResult { get; set; }
     }
 
     public sealed class ProbeResult
@@ -327,6 +336,67 @@ namespace HdmiArcSurround
                 return result;
             }
             finally { Release(instance); }
+        }
+
+        public static string ClassifyCaptureAccess(int hr)
+        {
+            if (hr == 0) return "Allowed";
+            if (hr == unchecked((int)0x80070005)) return "AccessDenied";
+            return "Unknown";
+        }
+
+        private static CaptureAccessResult AccessResult(string stage, int hr)
+        {
+            return new CaptureAccessResult {
+                Stage = stage, HResult = Hex(hr),
+                State = hr == 0 && stage != "Initialize" ? "Unknown" : ClassifyCaptureAccess(hr)
+            };
+        }
+
+        // Caller must confirm VB-CABLE membership and explicit user consent.
+        // Never calls Start/GetService/GetBuffer; no audio samples are obtained.
+        public static CaptureAccessResult TestCaptureAccess(string captureId)
+        {
+            if (IntPtr.Size != 8 || String.IsNullOrEmpty(captureId) ||
+                !captureId.StartsWith("{0.0.1.00000000}.", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Expected a capture endpoint on x64.");
+            IMMDeviceEnumerator enumerator = null;
+            IMMDevice device = null;
+            object instance = null;
+            IntPtr format = IntPtr.Zero;
+            try
+            {
+                enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClass, true));
+                int hr = enumerator.GetDevice(captureId, out device);
+                if (hr != 0 || device == null) return AccessResult("GetDevice", hr);
+                uint state;
+                hr = device.GetState(out state);
+                if (hr != 0) return AccessResult("GetState", hr);
+                if (state != 1) return new CaptureAccessResult { Stage = "GetState", State = "Unknown", HResult = Hex(hr) };
+                Guid iid = typeof(IAudioClient).GUID;
+                hr = device.Activate(ref iid, 23, IntPtr.Zero, out instance);
+                if (hr != 0 || instance == null) return AccessResult("Activate", hr);
+                var client = (IAudioClient)instance;
+                hr = client.GetMixFormat(out format);
+                if (hr != 0 || format == IntPtr.Zero) return AccessResult("GetMixFormat", hr);
+                // Recheck the exact expected shared capture format in this client.
+                if ((ushort)Marshal.ReadInt16(format, 0) != 65534 ||
+                    (ushort)Marshal.ReadInt16(format, 16) != 22)
+                    return new CaptureAccessResult { Stage = "MixFormat", State = "Unknown" };
+                byte[] bytes = new byte[40];
+                Marshal.Copy(format, bytes, 0, bytes.Length);
+                if (Convert.ToBase64String(bytes) != "/v8GAIC7AAAAlBEAGAAgABYAIAAAAAAAAwAAAAAAEACAAACqADibcQ==")
+                    return new CaptureAccessResult { Stage = "MixFormat", State = "Unknown" };
+                hr = client.Initialize(0, 0, 0, 0, format, IntPtr.Zero);
+                return AccessResult("Initialize", hr);
+            }
+            finally
+            {
+                if (format != IntPtr.Zero) Marshal.FreeCoTaskMem(format);
+                Release(instance);
+                Release(device);
+                Release(enumerator);
+            }
         }
 
         public static AudioEndpoint[] Enumerate()

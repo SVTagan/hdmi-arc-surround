@@ -48,5 +48,13 @@
   "FormatPlan": "Planned changes",
   "FormatWarning": "Close apps using VB-CABLE. An undocumented Windows API will be used only for the selected VB-CABLE endpoints. A failure may leave partial configuration; no automatic retry or rollback.",
   "FormatConsent": "Configure CABLE Input and CABLE Output? [y/N]",
-  "FormatManual": "Automatic configuration not verified. In mmsys.cpl configure regular CABLE Input for 5.1 with all speakers, CABLE Output for 6 channels, 24 bits, 48000 Hz. Repeat the check without -Apply. Do not change other devices."
+  "FormatManual": "Automatic configuration not verified. In mmsys.cpl configure regular CABLE Input for 5.1 with all speakers, CABLE Output for 6 channels, 24 bits, 48000 Hz. Repeat the check without -Apply. Do not change other devices.",
+  "FormatOpenSound": "Open Windows Sound configuration? [y/N]",
+  "FormatRecheck": "Close the settings window after changes. Recheck? [y/N]",
+  "CaptureProbeNotice": "This probe initializes a WASAPI client only for CABLE Output, without starting a stream, reading or saving audio.",
+  "CaptureProbeConsent": "Test capture initialization? [y/N]",
+  "CaptureDenied": "Capture access denied. Microphone permissions or Windows policy may be responsible. Check device, app and desktop app access; a permission may affect other applications. Do not bypass administrator restrictions.",
+  "CaptureOpenPrivacy": "Open Windows microphone privacy settings? [y/N]",
+  "CaptureProbeOK": "Capture initialization in this PowerShell process succeeded. engine.exe access and actual playback still need verification.",
+  "CaptureProbeUnknown": "Unable to confirm capture initialization. Check the error code, endpoint state and apps using VB-CABLE."
 }
