@@ -21,9 +21,8 @@ try {
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
     $dir=Join-Path $root 'runtime\encoder'
     [void](Assert-PlainLocalDirectory $dir)
-    $archive=Join-Path $root ('vendor\'+(Get-EncoderPackageSpec).Name)
     Write-VbCableStatus INFO $msg.StartCheckingFiles
-    Assert-InstalledEncoderFiles $archive $dir
+    Assert-EncoderLaunchFiles $dir
     $saved=Read-InstalledEncoderConfig (Join-Path $dir 'hdmi-arc-surround.conf')
     Write-VbCableStatus INFO $msg.StartCheckingAudio
     $inventory=@(Get-AudioEndpointInventory)

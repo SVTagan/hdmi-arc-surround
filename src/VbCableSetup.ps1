@@ -219,3 +219,54 @@ function Write-VbCableStatus {
     if ($colors.ContainsKey($Level)) { Write-Host "[$Level] $Message" -ForegroundColor $colors[$Level] }
     else { Write-Host "[$Level] $Message" }
 }
+
+
+# Only the known standard cable, not other VB-Audio products or ambiguous
+# device sets. Use the vendor GUI, never an unverified silent removal flag.
+function Get-VbCableRemovalDecision {
+    param($Present,$Registered,$Store)
+    if ($Present.State -eq 'NotPresent' -and $Registered.State -eq 'NotPresent' -and $Store.State -eq 'NotPresent') {
+        return 'Absent'
+    }
+    if (Test-VbCableFreshInstallation $Present $Registered $Store) { return 'OfferRemove' }
+    'Blocked'
+}
+
+function Get-VbCableRemovalInventory {
+    $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
+    $registered=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory -IncludeNonPresent)
+    $store=Get-VbCablePackageAssessment -Inventory @(Get-VbCablePackageInventory)
+    Get-VbCableRemovalDecision $present $registered $store
+}
+
+function Invoke-VbCableRemovalWork {
+    param([string]$Archive)
+    $stage=$null
+    try {
+        if (-not (Test-VbCableAdministrator)) { return 1 }
+        $decision=Get-VbCableRemovalInventory
+        if ($decision -eq 'Absent') { return 0 }
+        if ($decision -ne 'OfferRemove') { return 2 }
+        $stage=New-VbCableStage -Elevated
+        $copy=Join-Path $stage 'VBCABLE_Driver_Pack46.zip'
+        Copy-Item -LiteralPath $Archive -Destination $copy -ErrorAction Stop
+        Assert-VbCableArchive $copy
+        $extracted=Join-Path $stage 'package'
+        Expand-Archive -LiteralPath $copy -DestinationPath $extracted
+        Assert-VbCableExtractedPackage $extracted
+        if ((Get-VbCableRemovalInventory) -ne 'OfferRemove') { return 2 }
+        $code=Invoke-VbCableVendorSetup -Directory $extracted -Mode Gui
+        if ($code -ne 0) { return 2 }
+        # The GUI has no reliable uninstall completion exit code. Check for
+        # disappearance of the present MEDIA; final inventory is after reboot.
+        $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
+        if ($present.State -eq 'NotPresent') { return 4 }
+        return 2
+    }
+    catch { return 1 }
+    finally {
+        if ($stage -and (Test-Path -LiteralPath $stage)) {
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

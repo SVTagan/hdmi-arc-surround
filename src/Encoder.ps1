@@ -205,3 +205,44 @@ function Read-InstalledEncoderConfig {
     if ($text -cne (New-EncoderConfigText $capture $output)) { throw 'Saved encoder configuration changed.' }
     [pscustomobject]@{CaptureId=$capture;OutputId=$output}
 }
+
+
+# Hashes from the inspected, SHA-256 verified v0.1.5 archive.
+# Routine launch does not need to decompress the archive again.
+function Get-EncoderBinaryHashes {
+    @{
+        'engine.exe'='f8fbd8bb42f2d380b4137bc0a3aed6cb09f4b19ad7bac4ebea744fb7f829b13f'
+        'avcodec-62.dll'='3d54fc3596444901ed4a0c7f6ccf72bfc6b67957dc8d2cecc6da8b98bba457bc'
+        'avdevice-62.dll'='dba41e258a642c4e3102aa7f9c0dca0ff4c6180d3732c99fc7d3845e9003382c'
+        'avfilter-11.dll'='f3997f1ce2b822251a21aaa6f66b8327761c9ae02156b66b822097b941087464'
+        'avformat-62.dll'='c5abd086700db4e88f785d9ed331266881395d2e5d3b15cfa64fccb10c8d1343'
+        'avutil-60.dll'='e97c4d60aee36d074b65bf6b4c870b396ed2afed3908607e789c4e52db9a0724'
+        'swresample-6.dll'='e3c82b254944f161d49e6f98875f03ab4fc40216eff0a49e5a1272fd9d4f5f1a'
+        'swscale-9.dll'='b2e9430cf5b8d03f3976eeee641735532b11899b3104df0a21bba4c023e9233d'
+        'MSVCP140.dll'='639342ea9a67c0009122238ce070a8257e2e04d367d627509fec29f8442afb42'
+        'VCRUNTIME140.dll'='19c293ac482fdb882cd29d2b0e6d807419efdcada04068f03e5723670895e17d'
+        'VCRUNTIME140_1.dll'='a253a12e4a8e9e23ebfe0ced829f7751e4f42c60066986bf20515ced8dcc68cd'
+    }
+}
+
+function Assert-EncoderLaunchFiles {
+    param([string]$Directory)
+    $hashes=Get-EncoderBinaryHashes
+    $allowed=@($hashes.Keys)+@('LICENSE','NOTICE.md','README.md','CLAUDE.md','QUICKSTART.txt',
+        'virtual-ac3-encoder.conf','hdmi-arc-surround.conf','supervisor.vbs','stop-engine.ps1')
+    $items=@(Get-ChildItem -LiteralPath $Directory -Force)
+    foreach ($item in $items) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected encoder reparse point.' }
+        if ($item.PSIsContainer) {
+            if ($item.Name -ne 'scripts') { throw "Unexpected encoder directory: $($item.Name)" }
+        }
+        elseif ($item.Name -notin $allowed) { throw "Unexpected encoder file: $($item.Name)" }
+    }
+    foreach ($name in $hashes.Keys) {
+        $path=Join-Path $Directory $name
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hashes[$name]) {
+            throw "Missing or modified encoder binary: $name"
+        }
+    }
+}

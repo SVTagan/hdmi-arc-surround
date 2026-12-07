@@ -18,7 +18,7 @@ Assert-Equal 'audio refusal stops' (Get-LocalPhaseState 3) Stop
 Assert-Equal 'non-driver 4 stops' (Get-LocalPhaseState 4) Stop
 Assert-Equal 'runtime not copied' ('runtime' -notin (Get-LocalPackageFiles)) $true
 Assert-Equal 'vendor included' ('vendor' -in (Get-LocalPackageFiles)) $true
-foreach ($name in @('Install-Local.ps1','Configure-Local.ps1','Build-LocalPackage.ps1','Test-Encoder.ps1','Start-Local.ps1','Uninstall-Local.ps1')) {
+foreach ($name in @('Install-Local.ps1','Configure-Local.ps1','Build-LocalPackage.ps1','Test-Encoder.ps1','Start-Local.ps1','Uninstall-Local.ps1','Remove-VbCable.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\tools\$name"),[ref]$tokens,[ref]$errors)
     Assert-Equal "$name syntax" @($errors).Count 0
@@ -96,3 +96,28 @@ try {
 finally {
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction Stop
 }
+
+
+$hashes=Get-EncoderBinaryHashes
+Assert-Equal 'all 11 original binary hashes' $hashes.Count 11
+Assert-Equal 'all hashes are SHA256' @($hashes.Values | Where-Object { $_ -notmatch '^[0-9a-f]{64}$' }).Count 0
+$dir=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-launch-'+[Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($dir)
+try {
+    [IO.File]::WriteAllText((Join-Path $dir 'engine.exe'),'fixture')
+    function Get-EncoderBinaryHashes { @{ 'engine.exe'=(Get-FileHash -LiteralPath (Join-Path $dir 'engine.exe')).Hash } }
+    $expected=Get-EncoderBinaryHashes
+    function Get-EncoderBinaryHashes { $expected }
+    Assert-EncoderLaunchFiles $dir
+    Write-Host 'PASS launch hash verified'
+    [IO.File]::WriteAllText((Join-Path $dir 'foreign.dll'),'fixture')
+    $refused=$false
+    try { Assert-EncoderLaunchFiles $dir } catch { $refused=$true }
+    Assert-Equal 'unexpected DLL blocks launch' $refused $true
+    Remove-Item -LiteralPath (Join-Path $dir 'foreign.dll')
+    [IO.File]::WriteAllText((Join-Path $dir 'engine.exe'),'changed')
+    $refused=$false
+    try { Assert-EncoderLaunchFiles $dir } catch { $refused=$true }
+    Assert-Equal 'changed binary blocks launch' $refused $true
+}
+finally { Remove-Item -LiteralPath $dir -Recurse -Force }

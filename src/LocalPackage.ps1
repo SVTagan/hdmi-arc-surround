@@ -111,9 +111,9 @@ function Get-LocalLanguage {
     if (-not $Choose) { return $default }
     $number=if ($default -eq 'ru') {'1'} else {'2'}
     while ($true) {
-        Write-Host ('1. '+[string]::Concat([char[]]@(1056,1091,1089,1089,1082,1080,1081)))
+        Write-Host ('1. '+(-join [char[]]@(1056,1091,1089,1089,1082,1080,1081)))
         Write-Host '2. English'
-        $choice=Read-Host "Language / Yazyk [$number]"
+        $choice=Read-Host ("Language / "+(-join [char[]]@(1071,1079,1099,1082))+" [$number]")
         switch ($choice) {
             '1' { return 'ru' }
             '2' { return 'en' }

@@ -192,3 +192,9 @@ foreach ($code in @(2,23,24,26)) {
 }
 Assert-Equal 'hash failure not verified' (Get-VbCableWorkerResult 29).Hash $false
 Assert-Equal 'hash failure cleanup warning retained' (Get-VbCableWorkerResult 1029).Cleanup $true
+
+
+$absent=[pscustomobject]@{State='NotPresent'}
+$unknown=[pscustomobject]@{State='Unknown'}
+Assert-Equal 'remove absent cable' (Get-VbCableRemovalDecision $absent $absent $absent) 'Absent'
+Assert-Equal 'remove unknown cable blocked' (Get-VbCableRemovalDecision $unknown $absent $absent) 'Blocked'

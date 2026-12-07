@@ -18,6 +18,14 @@ try {
     if ((Read-Host $msg.RemoveConsent) -ne 'y') { exit 3 }
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
     Assert-LocalRemovalScope $root
+    $driverRestart=$false
+    if ((Read-Host $msg.RemoveCableChoice) -eq 'y') {
+        & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Remove-VbCable.ps1') -Language $Language
+        $code=$LASTEXITCODE
+        if ($code -notin @(0,4)) { Write-VbCableStatus WARN $msg.RemoveCableUncertain; exit 2 }
+        $driverRestart=$code -eq 4
+    }
+    Assert-LocalRemovalScope $root
     Set-Location -LiteralPath $env:TEMP
     Add-Type -AssemblyName Microsoft.VisualBasic
     [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($root,
@@ -26,6 +34,7 @@ try {
         [Microsoft.VisualBasic.FileIO.UICancelOption]::ThrowException)
     if (Test-Path -LiteralPath $root) { throw 'Project directory still exists.' }
     Write-VbCableStatus OK $msg.RemoveDone
+    if ($driverRestart) { Write-VbCableStatus WARN $msg.RemoveCableRestart }
     [void](Read-Host $msg.RemoveClose)
     exit 0
 }
