@@ -26,20 +26,57 @@ $script:msg=$null
 $script:preflight=$null
 $script:pending=$null
 $script:icons=@{}
-$script:progress=$null
-$script:progressLabel=$null
+$script:animation=$null
+$script:frame=0
+$script:displayState='Stopped'
+$script:themeDark=$null
+$script:iconSize=0
 
 function Show-TrayError($Message) {
     [void][Windows.Forms.MessageBox]::Show([string]$Message,'HDMI ARC Surround',
         [Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning)
 }
+function Refresh-TrayIcons {
+    $dark=[HdmiArcSurround.TrayMenu]::DarkShell
+    $size=[HdmiArcSurround.TrayIcons]::Size
+    if ($script:icons.Count -and $script:themeDark -eq $dark -and $script:iconSize -eq $size) { return }
+    $old=$script:icons
+    $fresh=@{}
+    foreach ($state in @('Stopped','Running','Unverified')) {
+        $fresh[$state]=[HdmiArcSurround.TrayIcons]::Create($state,$size,-1,$dark)
+    }
+    for ($i=0;$i -lt [HdmiArcSurround.TrayIcons]::FrameCount;$i++) {
+        $fresh["Starting$i"]=[HdmiArcSurround.TrayIcons]::Create('Starting',$size,$i,$dark)
+    }
+    $script:icons=$fresh
+    $script:themeDark=$dark
+    $script:iconSize=$size
+    if ($script:icon) {
+        $key=if ($script:displayState -eq 'Starting') {"Starting$($script:frame)"} else {$script:displayState}
+        $script:icon.Icon=$fresh[$key]
+    }
+    foreach ($image in $old.Values) { $image.Dispose() }
+}
+function Set-TrayDisplayState {
+    param([string]$State)
+    $script:displayState=$State
+    Refresh-TrayIcons
+    $status.Text=$script:msg.("Tray"+$State)
+    $script:icon.Text='HDMI ARC Surround: '+$status.Text
+    if ($State -eq 'Starting') {
+        $script:icon.Icon=$script:icons["Starting$($script:frame)"]
+        if ($script:animation) { $script:animation.Start() }
+    } else {
+        if ($script:animation) { $script:animation.Stop() }
+        $script:frame=0
+        $script:icon.Icon=$script:icons[$State]
+    }
+}
 function Update-TrayMenu {
     $running=$script:owned -and $script:owned.Running
     $busy=$null -ne $script:preflight
     $state=if ($busy) {'Starting'} else {Get-TrayProcessState $running $script:confirmed}
-    $status.Text=$script:msg.("Tray"+$state)
-    $script:icon.Text='HDMI ARC Surround: '+$status.Text
-    $script:icon.Icon=$script:icons[$state]
+    Set-TrayDisplayState $state
     $startItem.Enabled=-not ($running -or $busy)
     $stopItem.Enabled=[bool]$running
     $exitItem.Enabled=-not $busy
@@ -47,12 +84,7 @@ function Update-TrayMenu {
     $engineItem.Enabled=-not $busy
     $settingsItem.Enabled=-not $busy
     $logItem.Enabled=-not $busy
-    if ($script:progress) {
-        if ($state -eq 'Starting') {
-            $script:progressLabel.Text=$status.Text
-            if (-not $script:progress.Visible) { $script:progress.Show() }
-        } else { $script:progress.Hide() }
-    }
+
 }
 function Close-OwnedEncoder {
     if ($script:owned) {
@@ -159,10 +191,12 @@ try {
     $script:msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     Add-Type -Path (Join-Path $root 'src\OwnedEncoder.cs')
     Add-Type -Path (Join-Path $root 'src\TrayIcons.cs') -ReferencedAssemblies System.Drawing
-    foreach ($state in @('Stopped','Starting','Running')) { $script:icons[$state]=[HdmiArcSurround.TrayIcons]::Create($state) }
+    Add-Type -Path (Join-Path $root 'src\TrayMenu.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
+    Refresh-TrayIcons
     try { Set-LocalStartup $root $config.runtime.start_with_windows } catch { Show-TrayError $_.Exception.Message }
-    $menu=New-Object Windows.Forms.ContextMenuStrip
-    $status=$menu.Items.Add($script:msg.TrayStopped); $status.Enabled=$false
+    $menu=New-Object HdmiArcSurround.TrayMenu
+    $menu.AddHeader('HDMI ARC Surround',$script:msg.TrayStopped)
+    $status=$menu.Items[1]
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
     $startItem=$menu.Items.Add($script:msg.TrayStart)
     $stopItem=$menu.Items.Add($script:msg.TrayStop)
@@ -175,6 +209,14 @@ try {
     $logItem=$menu.Items.Add($script:msg.TrayLog)
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
     $exitItem=$menu.Items.Add($script:msg.TrayExit)
+    $menu.SetGlyph($startItem,'Play')
+    $menu.SetGlyph($stopItem,'Stop')
+    $menu.SetGlyph($autoItem,'Toggle')
+    $menu.SetGlyph($engineItem,'Toggle')
+    $menu.SetGlyph($settingsItem,'Settings')
+    $menu.SetGlyph($logItem,'Log')
+    $menu.SetGlyph($exitItem,'Exit')
+    $menu.Add_Opening({ Refresh-TrayIcons })
     $startItem.Add_Click({ Start-TrayEncoder })
     $stopItem.Add_Click({ try { [void](Stop-TrayEncoder) } catch { Show-TrayError $_.Exception.Message } })
     $autoItem.Add_Click({ Set-TrayPreference 'start_with_windows' })
@@ -197,29 +239,14 @@ try {
     $script:icon=New-Object Windows.Forms.NotifyIcon
     $script:icon.ContextMenuStrip=$menu
     $script:icon.Icon=$script:icons['Stopped']
-    $script:icon.Add_MouseClick({
-        param($sender,$eventArgs)
-        if ($eventArgs.Button -eq [Windows.Forms.MouseButtons]::Left) {
-            $menu.Show([Windows.Forms.Cursor]::Position)
-        }
-    })
     $script:icon.Visible=$true
-    $script:progress=New-Object Windows.Forms.Form
-    $script:progress.Text='HDMI ARC Surround'
-    $script:progress.ClientSize=New-Object Drawing.Size(340,76)
-    $script:progress.FormBorderStyle=[Windows.Forms.FormBorderStyle]::FixedToolWindow
-    $script:progress.ControlBox=$false
-    $script:progress.ShowInTaskbar=$false
-    $script:progress.StartPosition=[Windows.Forms.FormStartPosition]::CenterScreen
-    $script:progress.TopMost=$true
-    $script:progressLabel=New-Object Windows.Forms.Label
-    $script:progressLabel.SetBounds(14,12,312,24)
-    $script:progress.Controls.Add($script:progressLabel)
-    $bar=New-Object Windows.Forms.ProgressBar
-    $bar.Style=[Windows.Forms.ProgressBarStyle]::Marquee
-    $bar.MarqueeAnimationSpeed=30
-    $bar.SetBounds(14,40,312,18)
-    $script:progress.Controls.Add($bar)
+    $script:animation=New-Object Windows.Forms.Timer
+    $script:animation.Interval=150
+    $script:animation.Add_Tick({
+        if ($script:displayState -ne 'Starting') { $script:animation.Stop(); return }
+        $script:frame=($script:frame+1)%[HdmiArcSurround.TrayIcons]::FrameCount
+        $script:icon.Icon=$script:icons["Starting$($script:frame)"]
+    })
     Update-TrayMenu
     # Observe only the owned child; no device/process-list polling or recovery.
     $script:timer=New-Object Windows.Forms.Timer
@@ -240,12 +267,10 @@ try {
                     Update-TrayMenu
                 } elseif (([DateTime]::UtcNow-$script:startedAt).TotalSeconds -gt 15) {
                     # An alive process is not proof of initialized audio.
-                    $status.Text=$script:msg.TrayUnverified
-                    $script:icon.Text='HDMI ARC Surround: '+$status.Text
-                    $script:progress.Hide()
+                    if ($script:displayState -ne 'Unverified') { Set-TrayDisplayState 'Unverified' }
                 }
             }
-        } catch { $script:timer.Stop(); Show-TrayError $_.Exception.Message }
+        } catch { $script:timer.Stop(); Set-TrayDisplayState 'Unverified'; Show-TrayError $_.Exception.Message }
     })
     $script:timer.Start()
     if ($config.runtime.start_encoder) { Start-TrayEncoder }
@@ -254,9 +279,10 @@ try {
 finally {
     if ($script:timer) { $script:timer.Stop(); $script:timer.Dispose() }
     if ($script:preflight) { try { $script:preflight.Stop(); $script:preflight.Dispose() } catch {} }
-    if ($script:progress) { $script:progress.Dispose() }
+    if ($script:animation) { $script:animation.Stop(); $script:animation.Dispose() }
     if ($script:icon) { $script:icon.Visible=$false; $script:icon.Dispose() }
     foreach ($image in $script:icons.Values) { $image.Dispose() }
+    if ($menu) { $menu.Dispose() }
     try { Close-OwnedEncoder } catch {}
     Exit-LocalAppLock $lock
 }

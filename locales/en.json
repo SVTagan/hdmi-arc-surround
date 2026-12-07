@@ -100,7 +100,7 @@
   "TrayStop": "Stop",
   "TrayAuto": "Start with Windows",
   "TrayAutoEncoder": "Start encoder automatically",
-  "TraySettings": "Settings (config.json)",
+  "TraySettings": "Settings",
   "TrayLog": "Log",
   "TrayExit": "Stop and exit",
   "TrayForceStop": "Graceful stop not confirmed. Force-stop only our encoder?",

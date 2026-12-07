@@ -33,7 +33,7 @@ Assert-Equal 'legacy own shortcut recognized for migration' (Test-LocalStartupId
 Add-Type -Path (Join-Path $PSScriptRoot '..\src\TrayIcons.cs') -ReferencedAssemblies System.Drawing
 foreach ($state in @('Stopped','Starting','Running')) {
     $icon=[HdmiArcSurround.TrayIcons]::Create($state)
-    try { Assert-Equal "$state icon size" $icon.Width 32 } finally { $icon.Dispose() }
+    try { Assert-Equal "$state icon size" $icon.Width ([HdmiArcSurround.TrayIcons]::Size) } finally { $icon.Dispose() }
 }
 $temp=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-launcher-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory((Join-Path $temp 'src'))
@@ -47,3 +47,26 @@ try {
     Build-LocalTrayLauncher $temp
     Assert-Equal 'launcher replacement' (Test-Path -LiteralPath (Get-LocalLauncherPath $temp) -PathType Leaf) $true
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
+
+
+foreach ($size in @(16,20,24,32,48,64)) {
+    $icon=[HdmiArcSurround.TrayIcons]::Create('Starting',$size,2,$false)
+    try { Assert-Equal "wave icon $size" $icon.Width $size } finally { $icon.Dispose() }
+}
+Assert-Equal 'six animation frames' ([HdmiArcSurround.TrayIcons]::FrameCount) 6
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -Path (Join-Path $PSScriptRoot '..\src\TrayMenu.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
+$menu=New-Object HdmiArcSurround.TrayMenu
+try {
+    $menu.AddHeader('HDMI ARC Surround','Stopped')
+    Assert-Equal 'header title' $menu.Items[0].Text 'HDMI ARC Surround'
+    Assert-Equal 'header status disabled' $menu.Items[1].Enabled $false
+    $item=$menu.Items.Add('Start')
+    $menu.SetGlyph($item,'Play')
+    $menu.ApplyTheme()
+    Assert-Equal 'menu item retained' $item.Tag Play
+    Assert-Equal 'no separate check margin' $menu.ShowCheckMargin $false
+} finally { $menu.Dispose() }
+$source=Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\tools\Start-Local.ps1') -Raw
+Assert-Equal 'no left click override' ($source -match 'Add_MouseClick') $false
+Assert-Equal 'no progress window' ($source -match 'Windows.Forms.ProgressBar|Windows.Forms.Form\b') $false
