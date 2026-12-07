@@ -8,9 +8,9 @@ function Assert-Equal($Name,$Actual,$Expected) {
 }
 $root='D:\Program Files\HDMI ARC Surround'
 $ps='C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
-$arg=Get-LocalStartupArguments $root
-Assert-Equal 'startup argument quoted' $arg '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "D:\Program Files\HDMI ARC Surround\tools\Start-Local.ps1"'
-$link=[pscustomobject]@{TargetPath=$ps;Arguments=$arg;WorkingDirectory=$root}
+$launcher=Get-LocalLauncherPath $root
+Assert-Equal 'launcher path' $launcher 'D:\Program Files\HDMI ARC Surround\HDMI ARC Surround.exe'
+$link=[pscustomobject]@{TargetPath=$launcher;Arguments='';WorkingDirectory=$root}
 Assert-Equal 'own shortcut recognized' (Test-LocalStartupIdentity $link $root $ps) $true
 Assert-Equal 'other installation shortcut excluded' (Test-LocalStartupIdentity $link 'C:\Other' $ps) $false
 $link.Arguments+=' -extra'
@@ -26,3 +26,24 @@ foreach ($name in @('Start-Local.ps1','Configure-Local.ps1','Uninstall-Local.ps1
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\tools\$name"),[ref]$tokens,[ref]$errors)
     Assert-Equal "$name syntax" @($errors).Count 0
 }
+
+
+$link=[pscustomobject]@{TargetPath=$ps;Arguments=('-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f (Join-Path $root 'tools\Start-Local.ps1'));WorkingDirectory=$root}
+Assert-Equal 'legacy own shortcut recognized for migration' (Test-LocalStartupIdentity $link $root $ps) $true
+Add-Type -Path (Join-Path $PSScriptRoot '..\src\TrayIcons.cs') -ReferencedAssemblies System.Drawing
+foreach ($state in @('Stopped','Starting','Running')) {
+    $icon=[HdmiArcSurround.TrayIcons]::Create($state)
+    try { Assert-Equal "$state icon size" $icon.Width 32 } finally { $icon.Dispose() }
+}
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-launcher-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory((Join-Path $temp 'src'))
+try {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\src\TrayLauncher.cs') -Destination (Join-Path $temp 'src')
+    Build-LocalTrayLauncher $temp
+    $bytes=[IO.File]::ReadAllBytes((Get-LocalLauncherPath $temp))
+    $pe=[BitConverter]::ToInt32($bytes,60)
+    Assert-Equal 'GUI launcher PE subsystem' ([BitConverter]::ToUInt16($bytes,$pe+24+68)) 2
+    Assert-Equal 'GUI launcher x64' ([BitConverter]::ToUInt16($bytes,$pe+4)) 34404
+    Build-LocalTrayLauncher $temp
+    Assert-Equal 'launcher replacement' (Test-Path -LiteralPath (Get-LocalLauncherPath $temp) -PathType Leaf) $true
+} finally { Remove-Item -LiteralPath $temp -Recurse -Force }

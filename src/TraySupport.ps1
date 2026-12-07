@@ -16,15 +16,42 @@ function Exit-LocalAppLock {
     if ($Lock) { $Lock.ReleaseMutex(); $Lock.Dispose() }
 }
 
-function Get-LocalStartupArguments {
+function Get-LocalLauncherPath {
     param([string]$Root)
-    '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f (Join-Path $Root 'tools\Start-Local.ps1')
+    Join-Path $Root 'HDMI ARC Surround.exe'
 }
+
+function Build-LocalTrayLauncher {
+    param([string]$Root)
+    $target=Get-LocalLauncherPath $Root
+    if (Test-Path -LiteralPath $target) {
+        $item=Get-Item -LiteralPath $target
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Invalid tray launcher path.'
+        }
+    }
+    # The framework compiler is part of the installed Windows .NET Framework.
+    $compiler=Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'csc.exe'
+    $source=Join-Path $Root 'src\TrayLauncher.cs'
+    $temp=Join-Path $Root ('.launcher-'+[guid]::NewGuid().ToString('N')+'.exe')
+    $backup=$temp+'.bak'
+    try {
+        & $compiler /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll "/out:$temp" $source
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temp -PathType Leaf)) { throw 'Tray launcher compilation failed.' }
+        if (Test-Path -LiteralPath $target) {
+            [IO.File]::Replace($temp,$target,$backup)
+            Remove-Item -LiteralPath $backup -ErrorAction Stop
+        } else { [IO.File]::Move($temp,$target) }
+    } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force } }
+}
+
 function Test-LocalStartupIdentity {
     param($Shortcut,[string]$Root,[string]$PowerShellPath)
-    $Shortcut.TargetPath -ieq $PowerShellPath -and
-    $Shortcut.Arguments -ceq (Get-LocalStartupArguments $Root) -and
-    $Shortcut.WorkingDirectory -ieq $Root
+    if ($Shortcut.WorkingDirectory -ine $Root) { return $false }
+    if ($Shortcut.TargetPath -ieq (Get-LocalLauncherPath $Root) -and -not $Shortcut.Arguments) { return $true }
+    # Recognize the previous version so it can be migrated or removed.
+    $old='-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f (Join-Path $Root 'tools\Start-Local.ps1')
+    $Shortcut.TargetPath -ieq $PowerShellPath -and $Shortcut.Arguments -ceq $old
 }
 function Set-LocalStartup {
     param([string]$Root,[bool]$Enabled)
@@ -42,14 +69,16 @@ function Set-LocalStartup {
                 if ($Enabled) { throw 'Startup shortcut belongs to another installation.' }
                 return
             }
-            if (-not $Enabled) { Remove-Item -LiteralPath $path -ErrorAction Stop }
-            return
+            if (-not $Enabled) { Remove-Item -LiteralPath $path -ErrorAction Stop; return }
+            if ($shortcut.TargetPath -ieq (Get-LocalLauncherPath $Root)) { return }
         }
-        $shortcut=$shell.CreateShortcut($path)
-        $shortcut.TargetPath=$ps
-        $shortcut.Arguments=Get-LocalStartupArguments $Root
+        $launcher=Get-LocalLauncherPath $Root
+        if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Run Configure.bat to create the tray launcher.' }
+        if (-not $shortcut) { $shortcut=$shell.CreateShortcut($path) }
+        $shortcut.TargetPath=$launcher
+        $shortcut.Arguments=''
         $shortcut.WorkingDirectory=$Root
-        $shortcut.WindowStyle=7
+        $shortcut.WindowStyle=1
         $shortcut.Description='HDMI ARC Surround'
         $shortcut.Save()
     } finally {

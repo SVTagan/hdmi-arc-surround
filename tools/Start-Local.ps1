@@ -23,6 +23,11 @@ $script:keepLog=$true
 $script:startedAt=$null
 $script:log=Join-Path $root 'runtime\encoder.log'
 $script:msg=$null
+$script:preflight=$null
+$script:pending=$null
+$script:icons=@{}
+$script:progress=$null
+$script:progressLabel=$null
 
 function Show-TrayError($Message) {
     [void][Windows.Forms.MessageBox]::Show([string]$Message,'HDMI ARC Surround',
@@ -30,12 +35,24 @@ function Show-TrayError($Message) {
 }
 function Update-TrayMenu {
     $running=$script:owned -and $script:owned.Running
-    $state=Get-TrayProcessState $running $script:confirmed
+    $busy=$null -ne $script:preflight
+    $state=if ($busy) {'Starting'} else {Get-TrayProcessState $running $script:confirmed}
     $status.Text=$script:msg.("Tray"+$state)
     $script:icon.Text='HDMI ARC Surround: '+$status.Text
-    $script:icon.Icon=if ($state -eq 'Running') {[Drawing.SystemIcons]::Information} else {[Drawing.SystemIcons]::Application}
-    $startItem.Enabled=-not $running
+    $script:icon.Icon=$script:icons[$state]
+    $startItem.Enabled=-not ($running -or $busy)
     $stopItem.Enabled=[bool]$running
+    $exitItem.Enabled=-not $busy
+    $autoItem.Enabled=-not $busy
+    $engineItem.Enabled=-not $busy
+    $settingsItem.Enabled=-not $busy
+    $logItem.Enabled=-not $busy
+    if ($script:progress) {
+        if ($state -eq 'Starting') {
+            $script:progressLabel.Text=$status.Text
+            if (-not $script:progress.Visible) { $script:progress.Show() }
+        } else { $script:progress.Hide() }
+    }
 }
 function Close-OwnedEncoder {
     if ($script:owned) {
@@ -60,13 +77,16 @@ function Stop-TrayEncoder {
     Update-TrayMenu
     return $true
 }
-function Start-TrayEncoder {
-    if ($script:owned -and $script:owned.Running) { return }
+function Complete-TrayPreflight {
+    $worker=$script:preflight
+    if (-not $worker -or -not $script:pending.IsCompleted) { return }
     try {
-        Close-OwnedEncoder
-        $config=Read-ProjectConfig $root
-        $script:keepLog=$config.runtime.logging
-        $plan=Get-EncoderLaunchPlan $root $config
+        $result=@($worker.EndInvoke($script:pending))
+        if ($worker.HadErrors -or $result.Count -ne 1) {
+            throw ('Encoder checks failed: '+($worker.Streams.Error -join '; '))
+        }
+        $plan=$result[0].Plan
+        $script:keepLog=$result[0].Logging
         if (Test-Path -LiteralPath $script:log) {
             $item=Get-Item -LiteralPath $script:log
             if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -75,11 +95,42 @@ function Start-TrayEncoder {
         }
         [IO.File]::WriteAllText($script:log,'',[Text.Encoding]::ASCII)
         if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $script:msg.EncoderAlreadyRunning }
-        $script:owned=[HdmiArcSurround.OwnedEncoder]::Start($plan.Directory)
+        $script:owned=[HdmiArcSurround.OwnedEncoder]::Start([string]$plan.Directory)
         $script:startedAt=[DateTime]::UtcNow
         $script:confirmed=$false
+    } catch { Show-TrayError ($script:msg.StartReconfigure+" "+$_.Exception.Message) }
+    finally {
+        $worker.Dispose()
+        $script:preflight=$null
+        $script:pending=$null
         Update-TrayMenu
-    } catch { Show-TrayError ($script:msg.StartReconfigure+" "+$_.Exception.Message); Update-TrayMenu }
+    }
+}
+function Start-TrayEncoder {
+    if ($script:preflight -or ($script:owned -and $script:owned.Running)) { return }
+    try {
+        Close-OwnedEncoder
+        # A separate PowerShell runspace performs the expensive file/endpoint
+        # checks. It never owns the UI, starts a process, or updates controls.
+        $script:preflight=[PowerShell]::Create()
+        [void]$script:preflight.AddScript(({
+            param([string]$Root)
+            $ErrorActionPreference='Stop'
+            foreach ($name in @('VbCableSetup','Encoder','LocalPackage','ProjectConfig','VbCable',
+                    'AudioEndpoints','AudioFormatAssessment','AudioConfiguration','TraySupport')) {
+                . (Join-Path $Root ('src\'+$name+'.ps1'))
+            }
+            $config=Read-ProjectConfig $Root
+            [pscustomobject]@{Plan=(Get-EncoderLaunchPlan $Root $config);Logging=$config.runtime.logging}
+        }).ToString()).AddArgument($root)
+        $script:pending=$script:preflight.BeginInvoke()
+        Update-TrayMenu
+    } catch {
+        if ($script:preflight) { $script:preflight.Dispose(); $script:preflight=$null }
+        $script:pending=$null
+        Update-TrayMenu
+        Show-TrayError ($script:msg.StartReconfigure+" "+$_.Exception.Message)
+    }
 }
 function Set-TrayPreference {
     param([string]$Name)
@@ -107,6 +158,8 @@ try {
     $Language=if ($Language -eq 'auto') { $config.language } else { $Language }
     $script:msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     Add-Type -Path (Join-Path $root 'src\OwnedEncoder.cs')
+    Add-Type -Path (Join-Path $root 'src\TrayIcons.cs') -ReferencedAssemblies System.Drawing
+    foreach ($state in @('Stopped','Starting','Running')) { $script:icons[$state]=[HdmiArcSurround.TrayIcons]::Create($state) }
     try { Set-LocalStartup $root $config.runtime.start_with_windows } catch { Show-TrayError $_.Exception.Message }
     $menu=New-Object Windows.Forms.ContextMenuStrip
     $status=$menu.Items.Add($script:msg.TrayStopped); $status.Enabled=$false
@@ -143,15 +196,38 @@ try {
     })
     $script:icon=New-Object Windows.Forms.NotifyIcon
     $script:icon.ContextMenuStrip=$menu
-    $script:icon.Icon=[Drawing.SystemIcons]::Application
+    $script:icon.Icon=$script:icons['Stopped']
+    $script:icon.Add_MouseClick({
+        param($sender,$eventArgs)
+        if ($eventArgs.Button -eq [Windows.Forms.MouseButtons]::Left) {
+            $menu.Show([Windows.Forms.Cursor]::Position)
+        }
+    })
     $script:icon.Visible=$true
+    $script:progress=New-Object Windows.Forms.Form
+    $script:progress.Text='HDMI ARC Surround'
+    $script:progress.ClientSize=New-Object Drawing.Size(340,76)
+    $script:progress.FormBorderStyle=[Windows.Forms.FormBorderStyle]::FixedToolWindow
+    $script:progress.ControlBox=$false
+    $script:progress.ShowInTaskbar=$false
+    $script:progress.StartPosition=[Windows.Forms.FormStartPosition]::CenterScreen
+    $script:progress.TopMost=$true
+    $script:progressLabel=New-Object Windows.Forms.Label
+    $script:progressLabel.SetBounds(14,12,312,24)
+    $script:progress.Controls.Add($script:progressLabel)
+    $bar=New-Object Windows.Forms.ProgressBar
+    $bar.Style=[Windows.Forms.ProgressBarStyle]::Marquee
+    $bar.MarqueeAnimationSpeed=30
+    $bar.SetBounds(14,40,312,18)
+    $script:progress.Controls.Add($bar)
     Update-TrayMenu
     # Observe only the owned child; no device/process-list polling or recovery.
     $script:timer=New-Object Windows.Forms.Timer
     $script:timer.Interval=500
     $script:timer.Add_Tick({
-        if (-not $script:owned) { return }
         try {
+            if ($script:preflight) { Complete-TrayPreflight; return }
+            if (-not $script:owned) { return }
             if (-not $script:owned.Running) {
                 $code=$script:owned.ExitCode
                 Close-OwnedEncoder
@@ -166,6 +242,7 @@ try {
                     # An alive process is not proof of initialized audio.
                     $status.Text=$script:msg.TrayUnverified
                     $script:icon.Text='HDMI ARC Surround: '+$status.Text
+                    $script:progress.Hide()
                 }
             }
         } catch { $script:timer.Stop(); Show-TrayError $_.Exception.Message }
@@ -176,7 +253,10 @@ try {
 } catch { Show-TrayError $_.Exception.Message; exit 1 }
 finally {
     if ($script:timer) { $script:timer.Stop(); $script:timer.Dispose() }
+    if ($script:preflight) { try { $script:preflight.Stop(); $script:preflight.Dispose() } catch {} }
+    if ($script:progress) { $script:progress.Dispose() }
     if ($script:icon) { $script:icon.Visible=$false; $script:icon.Dispose() }
+    foreach ($image in $script:icons.Values) { $image.Dispose() }
     try { Close-OwnedEncoder } catch {}
     Exit-LocalAppLock $lock
 }

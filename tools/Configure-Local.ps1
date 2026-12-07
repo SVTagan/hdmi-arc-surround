@@ -85,6 +85,7 @@ try {
     if (-not (Test-VbSameConfigurationIdentity $pair $fresh) -or
         (Get-VbFormatPlan $fresh).State -ne 'Ready' -or
         -not (Test-EncoderOutputStillValid $output $freshInventory)) { throw $msg.EncoderChanged }
+    Build-LocalTrayLauncher $root
     Write-ProjectConfig $root (New-ProjectConfig $Language $fresh $output $previous)
     Write-VbCableStatus OK $msg.LocalComplete
     exit 0
