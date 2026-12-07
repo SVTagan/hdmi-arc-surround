@@ -97,6 +97,11 @@ $dev.Version='3.5.2.0'
 $m.Warnings=@('IncompleteMediaInventory')
 Assert-Equal 'fresh media warning rejected' (Test-VbCableFreshInstallation $m $m $s) $false
 
+$absent=[pscustomobject]@{State='NotPresent'}
+$unknown=[pscustomobject]@{State='Unknown'}
+Assert-Equal 'remove absent cable' (Get-VbCableRemovalDecision $absent $absent $absent) 'Absent'
+Assert-Equal 'remove unknown cable blocked' (Get-VbCableRemovalDecision $unknown $absent $absent) 'Blocked'
+
 # Mock vendor invocation, including the GUI fallback with no silent arguments.
 function Test-VbCableAdministrator { $true }
 function Assert-VbCableExtractedPackage { param($Directory) }
@@ -194,7 +199,3 @@ Assert-Equal 'hash failure not verified' (Get-VbCableWorkerResult 29).Hash $fals
 Assert-Equal 'hash failure cleanup warning retained' (Get-VbCableWorkerResult 1029).Cleanup $true
 
 
-$absent=[pscustomobject]@{State='NotPresent'}
-$unknown=[pscustomobject]@{State='Unknown'}
-Assert-Equal 'remove absent cable' (Get-VbCableRemovalDecision $absent $absent $absent) 'Absent'
-Assert-Equal 'remove unknown cable blocked' (Get-VbCableRemovalDecision $unknown $absent $absent) 'Blocked'
