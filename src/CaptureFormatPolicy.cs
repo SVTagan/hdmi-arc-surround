@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 SVTagan
-// Experimental, undocumented IPolicyConfig ABI. Only first four slots used.
+// Experimental, undocumented IPolicyConfig ABI. Format and guarded speaker-property experiment.
 // Reference: https://docs.lizardbyte.dev/projects/sunshine/master/PolicyConfig_8h_source.html
 using System;
 using System.Runtime.InteropServices;
@@ -15,6 +15,22 @@ namespace HdmiArcSurround
         [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, int defaultFormat, out IntPtr format);
         [PreserveSig] int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id);
         [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr deviceFormat, IntPtr mixFormat);
+        [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, int defaultPeriod, out long period, out long minimum);
+        [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr period);
+        [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
+        [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string id, IntPtr mode);
+        // BOOL bFxStore is a 32-bit native integer. Undocumented, independently
+        // read-probe before writing; never try a second signature on failure.
+        [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, IntPtr key, IntPtr value);
+        [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string id, int fxStore, IntPtr key, IntPtr value);
+    }
+
+    public sealed class SpeakerPolicyResult
+    {
+        public string ReadHResult { get; set; }
+        public ushort ValueType { get; set; }
+        public uint? Before { get; set; }
+        public string WriteHResult { get; set; }
     }
 
     public static class CaptureFormatPolicy
@@ -78,6 +94,72 @@ namespace HdmiArcSurround
                 !renderId.StartsWith("{0.0.0.00000000}.", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expected a render endpoint on x64.");
             return SetFormat(renderId, BuildRenderFormat(6, false), BuildRenderFormat(6, true));
+        }
+
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(IntPtr value);
+
+        public static byte[] BuildSpeakerKey()
+        {
+            byte[] key = new byte[20];
+            Put(key, 0, new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E").ToByteArray());
+            Put(key, 16, BitConverter.GetBytes(3u));
+            return key;
+        }
+
+        public static byte[] BuildSpeakerValue()
+        {
+            byte[] value = new byte[24];
+            Put(value, 0, BitConverter.GetBytes((ushort)19)); // VT_UI4
+            Put(value, 8, BitConverter.GetBytes(63u));
+            return value;
+        }
+
+        // Only transition a known stereo mask to 5.1. No registry access.
+        // PS must independently validate the exact endpoint and format first.
+        public static SpeakerPolicyResult SetRenderSpeakers(string renderId)
+        {
+            if (IntPtr.Size != 8 || String.IsNullOrEmpty(renderId) ||
+                !renderId.StartsWith("{0.0.0.00000000}.", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Expected a render endpoint on x64.");
+            var result = new SpeakerPolicyResult();
+            object obj = null;
+            IntPtr key = IntPtr.Zero, value = IntPtr.Zero;
+            bool clear = false;
+            try
+            {
+                key = Marshal.AllocCoTaskMem(20);
+                value = Marshal.AllocCoTaskMem(24);
+                Marshal.Copy(BuildSpeakerKey(), 0, key, 20);
+                Marshal.Copy(new byte[24], 0, value, 24);
+                obj = Activator.CreateInstance(Type.GetTypeFromCLSID(
+                    new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"), true));
+                var policy = (IFormatPolicy)obj;
+                clear = true;
+                int hr = policy.GetPropertyValue(renderId, 0, key, value);
+                result.ReadHResult = "0x" + unchecked((uint)hr).ToString("X8");
+                result.ValueType = (ushort)Marshal.ReadInt16(value);
+                if (hr != 0 || result.ValueType != 19) return result;
+                result.Before = unchecked((uint)Marshal.ReadInt32(value, 8));
+                if (result.Before != 3) return result;
+                PropVariantClear(value);
+                clear = false;
+                Marshal.Copy(BuildSpeakerValue(), 0, value, 24);
+                clear = true;
+                hr = policy.SetPropertyValue(renderId, 0, key, value);
+                result.WriteHResult = "0x" + unchecked((uint)hr).ToString("X8");
+                return result;
+            }
+            finally
+            {
+                if (value != IntPtr.Zero)
+                {
+                    if (clear) PropVariantClear(value);
+                    Marshal.FreeCoTaskMem(value);
+                }
+                if (key != IntPtr.Zero) Marshal.FreeCoTaskMem(key);
+                if (obj != null && Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
+            }
         }
 
         private static string SetFormat(string endpointId, byte[] device, byte[] mix)

@@ -70,3 +70,14 @@ function Get-RenderWriteBaseline {
         PhysicalStatus=$Endpoint.PhysicalSpeakersStatus; Physical=$Endpoint.PhysicalSpeakers
     }
 }
+
+
+# Exact intermediate configuration observed after SetDeviceFormat on Pack46.
+function Test-RenderSpeakerBaseline {
+    param($Endpoint)
+    if ((Get-VbFormatState $Endpoint Render) -ne 'NeedsManual' -or
+        $Endpoint.PhysicalSpeakersStatus -ne 'Read' -or $Endpoint.PhysicalSpeakers -ne 3) { return $false }
+    $Endpoint.DeviceFormat.RawBase64 -ceq '/v8GAIC7AAAALw0AEgAYABYAGAA/AAAAAQAAAAAAEACAAACqADibcQ==' -and
+    $Endpoint.MixFormat.RawBase64 -ceq '/v8GAIC7AAAAlBEAGAAgABYAIAA/AAAAAwAAAAAAEACAAACqADibcQ==' -and
+    $Endpoint.MixChannels -eq 6 -and $Endpoint.MixRate -eq 48000 -and $Endpoint.MixBits -eq 32
+}

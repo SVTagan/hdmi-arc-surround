@@ -37,3 +37,7 @@ jobs:
       - name: Test render format safeguards
         shell: powershell
         run: .\tests\Test-RenderFormat.ps1
+
+      - name: Test speaker mask safeguards
+        shell: powershell
+        run: .\tests\Test-RenderSpeakers.ps1
