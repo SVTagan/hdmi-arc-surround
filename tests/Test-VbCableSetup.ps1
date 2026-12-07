@@ -102,6 +102,13 @@ $unknown=[pscustomobject]@{State='Unknown'}
 Assert-Equal 'remove absent cable' (Get-VbCableRemovalDecision $absent $absent $absent) 'Absent'
 Assert-Equal 'remove unknown cable blocked' (Get-VbCableRemovalDecision $unknown $absent $absent) 'Blocked'
 
+Assert-Equal 'restart encodes confirmed INF' (Get-VbCableRemovalRestartCode 'oem28.inf') 10028
+Assert-Equal 'restart decodes INF' (Get-VbCableRemovalPublishedName 10028) 'oem28.inf'
+Assert-Equal 'unknown INF uses generic restart' (Get-VbCableRemovalRestartCode 'other.inf') 4
+Assert-Equal 'out of range INF uses generic restart' (Get-VbCableRemovalRestartCode 'oem1000000.inf') 4
+Assert-Equal 'ordinary restart no INF' (Get-VbCableRemovalPublishedName 4) $null
+Assert-Equal 'error no INF' (Get-VbCableRemovalPublishedName 2) $null
+
 # Mock vendor invocation, including the GUI fallback with no silent arguments.
 function Test-VbCableAdministrator { $true }
 function Assert-VbCableExtractedPackage { param($Directory) }

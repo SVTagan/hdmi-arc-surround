@@ -232,6 +232,24 @@ function Get-VbCableRemovalDecision {
     'Blocked'
 }
 
+# Worker exit codes 10000..1009999 encode a previously confirmed published INF.
+# This is only an identity hint for post-reboot inspection, not removal authority.
+function Get-VbCableRemovalRestartCode {
+    param([string]$PublishedName)
+    if ($PublishedName -cmatch '^oem(0|[1-9][0-9]{0,5})\.inf$') {
+        return (10000+[int]$Matches[1])
+    }
+    return 4
+}
+
+function Get-VbCableRemovalPublishedName {
+    param([int]$Code)
+    if ($Code -ge 10000 -and $Code -le 1009999) {
+        return ('oem{0}.inf' -f ($Code-10000))
+    }
+    return $null
+}
+
 function Get-VbCableRemovalInventory {
     $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
     $registered=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory -IncludeNonPresent)
@@ -254,13 +272,17 @@ function Invoke-VbCableRemovalWork {
         $extracted=Join-Path $stage 'package'
         Expand-Archive -LiteralPath $copy -DestinationPath $extracted
         Assert-VbCableExtractedPackage $extracted
-        if ((Get-VbCableRemovalInventory) -ne 'OfferRemove') { return 2 }
+        $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
+        $registered=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory -IncludeNonPresent)
+        $store=Get-VbCablePackageAssessment -Inventory @(Get-VbCablePackageInventory)
+        if ((Get-VbCableRemovalDecision $present $registered $store) -ne 'OfferRemove') { return 2 }
+        $publishedName=[string]$store.Packages[0].Driver
         $code=Invoke-VbCableVendorSetup -Directory $extracted -Mode Gui
         if ($code -ne 0) { return 2 }
         # The GUI has no reliable uninstall completion exit code. Check for
         # disappearance of the present MEDIA; final inventory is after reboot.
         $present=Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
-        if ($present.State -eq 'NotPresent') { return 4 }
+        if ($present.State -eq 'NotPresent') { return (Get-VbCableRemovalRestartCode $publishedName.ToLowerInvariant()) }
         return 2
     }
     catch { return 1 }
