@@ -12,29 +12,11 @@ HDMI ARC Surround addresses this limitation by capturing multichannel PCM audio,
 
 No changes to the video connection topology are required.
 
-### Connection topology
+### Connection topology and audio signal path
 
-```text
-PC ─── HDMI ───► Television ─── HDMI ARC ───► AV receiver
-```
-
-### Audio signal path
-
-```text
-Game / application
-        │
-        ▼
-VB-CABLE Input (PCM 5.1)
-        │
-        ▼
-VB-CABLE Output
-        │
-        ▼
-Virtual AC3 Encoder (Dolby Digital 5.1)
-        │
-        ▼
-HDMI → TV → ARC → AV receiver
-```
+<p align="center">
+  <img src="assets/signal-path.en.svg" width="520" alt="PC: application, VB-CABLE Input, VB-CABLE Output, Virtual AC3 Encoder; HDMI AC3 5.1 to television, HDMI ARC to AV receiver">
+</p>
 
 ## Features
 
@@ -122,6 +104,12 @@ The application does not automatically change the system default audio output.
 | `Uninstall.bat` | Remove application |
 
 Control the running application through its system tray context menu.
+
+![Illustration of the tray menu in dark and light themes](assets/tray-menu.en.svg)
+
+Three main encoder states (startup animation shown schematically):
+
+![Gray — stopped, amber — starting, green — running](assets/encoder-states.en.svg)
 
 See the [user guide](docs/USER-GUIDE.en.md) for detailed instructions.
 

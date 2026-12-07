@@ -24,7 +24,8 @@ function Get-LocalPackageChildFiles {
             'Inspect-VbCablePackage.ps1','Select-AudioEndpoints.ps1') }
         'vendor' { @('VBCABLE_Driver_Pack46.zip',(Get-EncoderPackageSpec).Name) }
         'docs' { @('USER-GUIDE.ru.md','USER-GUIDE.en.md') }
-        'assets' { @('waveform.svg','flag-ru.svg','flag-en.svg') }
+        'assets' { @('waveform.svg','flag-ru.svg','flag-en.svg',
+            'tray-menu.ru.svg','encoder-states.ru.svg','signal-path.ru.svg','tray-menu.en.svg','encoder-states.en.svg','signal-path.en.svg') }
     }
 }
 

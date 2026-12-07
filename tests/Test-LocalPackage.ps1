@@ -67,6 +67,12 @@ try {
     Assert-Equal 'Russian guide included' (Test-Path -LiteralPath (Join-Path $installed 'docs\USER-GUIDE.ru.md')) $true
     Assert-Equal 'English guide included' (Test-Path -LiteralPath (Join-Path $installed 'docs\USER-GUIDE.en.md')) $true
     Assert-Equal 'documentation icon included' (Test-Path -LiteralPath (Join-Path $installed 'assets\waveform.svg')) $true
+    Assert-Equal 'tray-menu.ru.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\tray-menu.ru.svg')) $true
+    Assert-Equal 'encoder-states.ru.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\encoder-states.ru.svg')) $true
+    Assert-Equal 'signal-path.ru.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\signal-path.ru.svg')) $true
+    Assert-Equal 'tray-menu.en.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\tray-menu.en.svg')) $true
+    Assert-Equal 'encoder-states.en.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\encoder-states.en.svg')) $true
+    Assert-Equal 'signal-path.en.svg included' (Test-Path -LiteralPath (Join-Path $installed 'assets\signal-path.en.svg')) $true
     Assert-Equal 'developer experiment excluded' (Test-Path -LiteralPath (Join-Path $installed 'tools\Test-CaptureFormat.ps1')) $false
     Assert-Equal 'builder excluded from end user package' (Test-Path -LiteralPath (Join-Path $installed 'tools\Build-LocalPackage.ps1')) $false
     Assert-Equal 'unrecognized source script excluded' (Test-Path -LiteralPath (Join-Path $installed 'src\private-notes.ps1')) $false
@@ -186,4 +192,11 @@ foreach ($doc in @('README.md','README.en.md','docs\USER-GUIDE.ru.md','docs\USER
             Assert-Equal "$doc anchor $url" ($parts[1] -in $headings) $true
         }
     }
+}
+
+# Validate the actual SVG XML, not the package fixture text.
+foreach ($name in @('tray-menu.ru.svg','encoder-states.ru.svg','signal-path.ru.svg','tray-menu.en.svg','encoder-states.en.svg','signal-path.en.svg')) {
+    [xml]$image=[IO.File]::ReadAllText((Join-Path $checkout ('assets\'+$name)))
+    Assert-Equal "$name SVG root" $image.DocumentElement.LocalName svg
+    Assert-Equal "$name SVG namespace" $image.DocumentElement.NamespaceURI 'http://www.w3.org/2000/svg'
 }
