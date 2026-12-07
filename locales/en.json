@@ -1,0 +1,13 @@
+{
+  "Platform": "Use 64-bit Windows PowerShell 5.1 on an x64 system.",
+  "Skip": "VB-CABLE MEDIA is available. Setup skipped; audio endpoints still need verification.",
+  "Attention": "Setup not started. Existing or uncertain driver state: {0}.",
+  "Elevate": "Driver store inspection requires administrator rights. Continue? [y/N]",
+  "Verified": "Pack46 SHA-256 and three Authenticode signatures verified.",
+  "Donationware": "VB-CABLE by VB-Audio Software is donationware. Original project and donations: https://www.vb-cable.com/",
+  "Consent": "Open the original VB-CABLE Setup? Select Install Driver in its window. [y/N]",
+  "VendorExit": "Vendor Setup closed; exit code: {0}. This does not confirm installation success.",
+  "Restart": "If Setup reported success, restart Windows manually and run this tool again. If cancelled or failed, inspect the result before retrying. No restart is forced.",
+  "Error": "Unable to continue: {0}",
+  "Cleanup": "Temporary package directory could not be removed: {0}"
+}

@@ -17,3 +17,7 @@ jobs:
       - name: Test driver store classification
         shell: powershell
         run: .\tests\Test-VbCablePackage.ps1
+
+      - name: Test setup safeguards
+        shell: powershell
+        run: .\tests\Test-VbCableSetup.ps1
