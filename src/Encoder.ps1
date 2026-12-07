@@ -127,36 +127,7 @@ function New-EncoderInstalledDirectory {
         }
     }
     if (Test-Path -LiteralPath $target) {
-        # The installed copy can be reused only when every original entry
-        # matches its verified archive and no unrecognized file is present.
-        $source=Test-EncoderArchive $ArchivePath
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip=[IO.Compression.ZipFile]::OpenRead($source)
-        try {
-            $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
-            if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
-            $expected=@()
-            foreach ($entry in $zip.Entries) {
-                if (-not $entry.Name) { continue }
-                $relative=$entry.FullName.Replace('/','\')
-                $expected+=$relative
-                $file=Join-Path $target $relative
-                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing installed encoder file: $relative" }
-                $item=Get-Item -LiteralPath $file
-                if ($item.Length -ne $entry.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                    throw "Installed encoder file changed: $relative"
-                }
-                $stream=$entry.Open()
-                try { $hash=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
-                finally { $stream.Dispose() }
-                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "Installed encoder file changed: $relative" }
-            }
-            foreach ($file in @($all | Where-Object { -not $_.PSIsContainer })) {
-                $rel=$file.FullName.Substring($target.Length+1)
-                if ($rel -notin $expected -and $rel -ne 'hdmi-arc-surround.conf') { throw "Unexpected encoder file: $rel" }
-            }
-        }
-        finally { $zip.Dispose() }
+        Assert-InstalledEncoderFiles $ArchivePath $target
         $config=Join-Path $target 'hdmi-arc-surround.conf'
         $tmp=Join-Path $target ('.config-'+[Guid]::NewGuid().ToString('N'))
         try {
@@ -176,4 +147,61 @@ function New-EncoderInstalledDirectory {
         Remove-Item -LiteralPath (Split-Path -Parent $trial.Directory) -ErrorAction Stop
     }
     [pscustomobject]@{Directory=$target;Exe=(Join-Path $target 'engine.exe');Config=(Join-Path $target 'hdmi-arc-surround.conf')}
+}
+
+
+# Verify original files and reject unknown files before loading any DLL.
+function Assert-InstalledEncoderFiles {
+    param([string]$ArchivePath,[string]$Target)
+    $item=Get-Item -LiteralPath $Target -ErrorAction Stop
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid encoder runtime directory.' }
+    # The installed copy can be reused only when every original entry
+    # matches its verified archive and no unrecognized file is present.
+    $source=Test-EncoderArchive $ArchivePath
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip=[IO.Compression.ZipFile]::OpenRead($source)
+    try {
+        $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
+        if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
+        $expected=@()
+        foreach ($entry in $zip.Entries) {
+            if (-not $entry.Name) { continue }
+            $relative=$entry.FullName.Replace('/','\')
+            $expected+=$relative
+            $file=Join-Path $target $relative
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing installed encoder file: $relative" }
+            $item=Get-Item -LiteralPath $file
+            if ($item.Length -ne $entry.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Installed encoder file changed: $relative"
+            }
+            $stream=$entry.Open()
+            try { $hash=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "Installed encoder file changed: $relative" }
+        }
+        foreach ($folder in @($all | Where-Object PSIsContainer)) {
+        $rel=$folder.FullName.Substring($target.Length+1)
+        if (-not @($expected | Where-Object { $_.StartsWith($rel+'\',[StringComparison]::OrdinalIgnoreCase) }).Count) {
+            throw "Unexpected encoder directory: $rel"
+        }
+    }
+    foreach ($file in @($all | Where-Object { -not $_.PSIsContainer })) {
+            $rel=$file.FullName.Substring($target.Length+1)
+            if ($rel -notin $expected -and $rel -ne 'hdmi-arc-surround.conf') { throw "Unexpected encoder file: $rel" }
+        }
+    }
+    finally { $zip.Dispose() }
+}
+
+
+function Read-InstalledEncoderConfig {
+    param([string]$Path)
+    $text=[IO.File]::ReadAllText($Path)
+    $lines=$text -split '\r?\n'
+    $in=@($lines | Where-Object { $_ -clike 'in_id=*' })
+    $out=@($lines | Where-Object { $_ -clike 'out_id=*' })
+    if ($in.Count -ne 1 -or $out.Count -ne 1) { throw 'Invalid saved encoder configuration.' }
+    $capture=$in[0].Substring(6); $output=$out[0].Substring(7)
+    if ($text -cne (New-EncoderConfigText $capture $output)) { throw 'Saved encoder configuration changed.' }
+    [pscustomobject]@{CaptureId=$capture;OutputId=$output}
 }

@@ -18,7 +18,7 @@ Assert-Equal 'audio refusal stops' (Get-LocalPhaseState 3) Stop
 Assert-Equal 'non-driver 4 stops' (Get-LocalPhaseState 4) Stop
 Assert-Equal 'runtime not copied' ('runtime' -notin (Get-LocalPackageFiles)) $true
 Assert-Equal 'vendor included' ('vendor' -in (Get-LocalPackageFiles)) $true
-foreach ($name in @('Install-Local.ps1','Configure-Local.ps1','Build-LocalPackage.ps1','Test-Encoder.ps1')) {
+foreach ($name in @('Install-Local.ps1','Configure-Local.ps1','Build-LocalPackage.ps1','Test-Encoder.ps1','Start-Local.ps1','Uninstall-Local.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\tools\$name"),[ref]$tokens,[ref]$errors)
     Assert-Equal "$name syntax" @($errors).Count 0
@@ -64,10 +64,25 @@ try {
     $runtime=Join-Path $installed 'runtime'
     $first=New-EncoderInstalledDirectory $archive $runtime 'config1'
     Assert-Equal 'complete upstream file retained' (Test-Path -LiteralPath (Join-Path $first.Directory 'avdevice-62.dll')) $true
+    Assert-LocalRemovalScope $installed
+    Write-Host 'PASS known files accepted for removal'
     Assert-Equal 'first config' ([IO.File]::ReadAllText($first.Config)) 'config1'
     $second=New-EncoderInstalledDirectory $archive $runtime 'config2'
     Assert-Equal 'same persistent encoder directory' $second.Directory $first.Directory
     Assert-Equal 'reconfigure updates only config' ([IO.File]::ReadAllText($second.Config)) 'config2'
+    $valid=New-EncoderConfigText '{0.0.1.00000000}.{14c71bdc-1e2e-4504-adcd-41b2ea65a835}' '{0.0.0.00000000}.{32a9687e-b47b-4c17-96fd-d5ac5cb9ff9a}'
+    [IO.File]::WriteAllText($second.Config,$valid,[Text.Encoding]::ASCII)
+    Assert-Equal 'saved config parsed' (Read-InstalledEncoderConfig $second.Config).CaptureId '{0.0.1.00000000}.{14c71bdc-1e2e-4504-adcd-41b2ea65a835}'
+    [IO.File]::AppendAllText($second.Config,'upmix=on')
+    $refused=$false
+    try { [void](Read-InstalledEncoderConfig $second.Config) } catch { $refused=$true }
+    Assert-Equal 'modified config rejected' $refused $true
+    [IO.File]::WriteAllText($second.Config,'config2')
+    [IO.File]::WriteAllText((Join-Path $installed 'personal.txt'),'fixture')
+    $refused=$false
+    try { Assert-LocalRemovalScope $installed } catch { $refused=$true }
+    Assert-Equal 'unrecognized project file blocks removal' $refused $true
+    Remove-Item -LiteralPath (Join-Path $installed 'personal.txt')
     [IO.File]::WriteAllText((Join-Path $second.Directory 'unexpected.dll'),'fixture')
     $refused=$false
     try { [void](New-EncoderInstalledDirectory $archive $runtime 'config3') } catch { $refused=$true }

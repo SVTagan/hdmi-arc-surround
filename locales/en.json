@@ -74,5 +74,11 @@
   "LocalTvReady": "Devices connected? [y/N]",
   "LocalSpeakersOK": "Did all six speakers work correctly? [y/N]",
   "LocalUnverified": "All speakers have not been verified. Settings are retained; rerun Configure.bat to recheck.",
-  "LocalComplete": "5.1 configuration and playback trial completed. Avoid renaming the selected audio devices; repeat setup after changes. Select regular CABLE Input for games and apps."
+  "LocalComplete": "5.1 configuration and playback trial completed. Avoid renaming the selected audio devices; repeat setup after changes. Select regular CABLE Input for games and apps.",
+  "StartReconfigure": "Saved configuration or audio endpoints are not ready. Activate TV/HDMI and run Configure.bat if needed.",
+  "StartNotice": "Select regular CABLE Input in Windows. Press Ctrl+C to stop the encoder. The default output is not changed automatically.",
+  "RemoveNotice": "Folder {0} will be moved to the Windows Recycle Bin. Select a regular playback output first (not VB-CABLE). The VB-CABLE driver and Windows settings are retained because other apps may use them. If no longer needed, remove the cable separately using the original VB-Audio setup as administrator and restart as instructed.",
+  "RemoveConsent": "Move project files to the Recycle Bin? [y/N]",
+  "RemoveDone": "Project files moved to the Recycle Bin. VB-CABLE was retained.",
+  "RemoveClose": "Press Enter to close the window"
 }

@@ -3,7 +3,7 @@
 # Local development packaging only. Does not publish or download third-party files.
 
 function Get-LocalPackageFiles {
-    @('Install.bat','Configure.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md',
+    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md',
       'src','locales','tools','vendor')
 }
 
@@ -71,6 +71,9 @@ function New-LocalInstallation {
     try {
         Copy-LocalPackageFiles $Source $stage
         [IO.File]::WriteAllText((Join-Path $stage '.hdmi-arc-install'),'HDMI-ARC-SURROUND-LOCAL-1',[Text.Encoding]::ASCII)
+        # Remember only files/directories created by this installation.
+        $owned=@(Get-ChildItem -LiteralPath $stage -Recurse -Force | ForEach-Object { $_.FullName.Substring($stage.Length+1) })
+        [IO.File]::WriteAllLines((Join-Path $stage '.installed-files'),[string[]]$owned,[Text.Encoding]::UTF8)
         [IO.Directory]::Move($stage,$target)
         $target
     }
@@ -102,4 +105,43 @@ function Get-LocalPhaseState {
     if ($ExitCode -eq 0) { return 'Continue' }
     if ($DriverPhase -and $ExitCode -eq 4) { return 'RestartRequired' }
     'Stop'
+}
+
+
+function Assert-LocalInstallation {
+    param([string]$Root)
+    [void](Assert-PlainLocalDirectory $Root)
+    $marker=Join-Path $Root '.hdmi-arc-install'
+    if ((Split-Path -Leaf $Root) -ne 'HDMI ARC Surround' -or
+        -not (Test-Path -LiteralPath $marker -PathType Leaf) -or
+        [IO.File]::ReadAllText($marker) -cne 'HDMI-ARC-SURROUND-LOCAL-1') { throw 'Not an installed project directory.' }
+}
+
+# Refuse to remove anything that was not installed by our package.
+# The runtime can contain only original archive entries and our generated config.
+function Assert-LocalRemovalScope {
+    param([string]$Root)
+    Assert-LocalInstallation $Root
+    $manifest=Join-Path $Root '.installed-files'
+    if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Installation file list missing. Remove manually.' }
+    $allowed=@([IO.File]::ReadAllLines($manifest))
+    $allowed+=@('.installed-files','.restart-pending')
+    $runtime=Join-Path $Root 'runtime'
+    if (Test-Path -LiteralPath $runtime) {
+        [void](Assert-PlainLocalDirectory $runtime)
+        $target=Join-Path $runtime 'encoder'
+        $allowed+='runtime'
+        if (Test-Path -LiteralPath $target) {
+            $archive=Join-Path $Root ('vendor\'+(Get-EncoderPackageSpec).Name)
+            Assert-InstalledEncoderFiles $archive $target
+            $allowed+='runtime\encoder'
+            $allowed+=@(Get-ChildItem -LiteralPath $target -Recurse -Force | ForEach-Object { $_.FullName.Substring($Root.Length+1) })
+        }
+    }
+    $all=@(Get-ChildItem -LiteralPath $Root -Recurse -Force)
+    foreach ($item in $all) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point; remove manually.' }
+        $relative=$item.FullName.Substring($Root.Length+1)
+        if ($relative -notin $allowed) { throw "Unrecognized file or directory: $relative. Remove manually." }
+    }
 }
