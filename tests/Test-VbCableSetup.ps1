@@ -109,3 +109,72 @@ Assert-Equal 'silent vendor return' (Invoke-VbCableVendorSetup -Directory $PSScr
 Assert-Equal 'silent vendor arguments' ($script:vendorArgs -join ' ') '-i -h'
 Assert-Equal 'GUI vendor return' (Invoke-VbCableVendorSetup -Directory $PSScriptRoot -Mode Gui) 0
 Assert-Equal 'GUI has no silent arguments' $script:vendorArgs.Count 0
+
+
+# Exercise worker orchestration with in-memory fixtures; no setup, admin, DISM or reboot.
+$script:decisions = @('OfferSetup','OfferSetup')
+$script:decisionIndex = 0
+$script:launches = 0
+$script:cleanupCalls = 0
+$script:failAt = ''
+$script:vendorExit = 0
+$script:fresh = $true
+function Get-VbCableSetupDecision {
+    param([switch]$IncludeDriverStore)
+    $d = $script:decisions[$script:decisionIndex]
+    $script:decisionIndex++
+    return $d
+}
+function New-VbCableStage { param([switch]$Elevated) 'C:\fixture-stage' }
+function Copy-Item { param($LiteralPath,$Destination,$ErrorAction) }
+function Assert-VbCableArchive { param($Path) if ($script:failAt -eq 'hash') { throw 'fixture hash' } }
+function Expand-Archive { param($LiteralPath,$DestinationPath,$ErrorAction) if ($script:failAt -eq 'extract') { throw 'fixture extract' } }
+function Assert-VbCableExtractedPackage { param($Directory) if ($script:failAt -eq 'signature') { throw 'fixture signature' } }
+function Invoke-VbCableVendorSetup { param($Directory,$Mode) $script:launches++; return $script:vendorExit }
+function Test-VbCableFreshInstallation { param($Present,$Registered,$Store) return $script:fresh }
+function Test-Path { param($LiteralPath,$PathType) $true }
+function Remove-Item {
+    param($LiteralPath,[switch]$Recurse,[switch]$Force,$ErrorAction)
+    $script:cleanupCalls++
+    if ($script:failAt -eq 'cleanup') { throw 'fixture cleanup' }
+}
+function Reset-WorkerFixture {
+    $script:decisions=@('OfferSetup','OfferSetup')
+    $script:decisionIndex=0; $script:launches=0; $script:cleanupCalls=0
+    $script:failAt=''; $script:vendorExit=0; $script:fresh=$true
+}
+Reset-WorkerFixture
+Assert-Equal 'worker silent verified detected' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 25
+Assert-Equal 'worker launches exactly once' $script:launches 1
+Assert-Equal 'worker repeats preflight' $script:decisionIndex 2
+Assert-Equal 'worker cleans stage' $script:cleanupCalls 1
+Reset-WorkerFixture
+$script:decisions=@('ExistingInstallationNeedsAttention')
+Assert-Equal 'worker staged package blocks' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 2
+Assert-Equal 'blocked worker no launch' $script:launches 0
+Reset-WorkerFixture
+$script:decisions=@('OfferSetup','NeedsAttention')
+Assert-Equal 'changed inventory blocks' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 2
+Assert-Equal 'changed inventory no launch' $script:launches 0
+foreach ($case in @(@{Stage='hash';Code=20},@{Stage='extract';Code=21},@{Stage='signature';Code=22})) {
+    Reset-WorkerFixture
+    $script:failAt=$case.Stage
+    Assert-Equal "worker $($case.Stage) failure" (Invoke-VbCableSetupWork -Archive 'fixture.zip') $case.Code
+    Assert-Equal "worker $($case.Stage) no launch" $script:launches 0
+    Assert-Equal "worker $($case.Stage) cleanup" $script:cleanupCalls 1
+}
+Reset-WorkerFixture
+$script:vendorExit=7
+Assert-Equal 'vendor nonzero failure' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 23
+Assert-Equal 'vendor failure no fallback' $script:launches 1
+Reset-WorkerFixture
+$script:fresh=$false
+Assert-Equal 'zero without confirmed state uncertain' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 24
+Assert-Equal 'uncertain state no fallback' $script:launches 1
+Reset-WorkerFixture
+Assert-Equal 'verify-only worker' (Invoke-VbCableSetupWork -Archive 'fixture.zip' -VerifyPackageOnly) 27
+Assert-Equal 'verify-only no inventory' $script:decisionIndex 0
+Assert-Equal 'verify-only no launch' $script:launches 0
+Reset-WorkerFixture
+$script:failAt='cleanup'
+Assert-Equal 'cleanup warning preserves detected state' (Invoke-VbCableSetupWork -Archive 'fixture.zip') 1025
