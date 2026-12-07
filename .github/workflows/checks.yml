@@ -13,3 +13,7 @@ jobs:
       - name: Test VB-CABLE classification
         shell: powershell
         run: .\tests\Test-VbCable.ps1
+
+      - name: Test driver store classification
+        shell: powershell
+        run: .\tests\Test-VbCablePackage.ps1

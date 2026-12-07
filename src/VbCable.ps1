@@ -4,9 +4,14 @@
 # Stage 1: detect present VB-CABLE MEDIA devices. No system changes.
 function Get-VbCableMediaInventory {
     [CmdletBinding()]
-    param()
+    param([switch]$IncludeNonPresent)
 
-    $devices = @(Get-PnpDevice -PresentOnly -Class Media -ErrorAction Stop)
+    if ($IncludeNonPresent) {
+        $devices = @(Get-PnpDevice -Class Media -ErrorAction Stop)
+    }
+    else {
+        $devices = @(Get-PnpDevice -PresentOnly -Class Media -ErrorAction Stop)
+    }
     foreach ($device in $devices) {
         $record = [ordered]@{
             InstanceId = $device.InstanceId
