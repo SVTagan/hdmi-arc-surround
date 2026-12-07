@@ -8,17 +8,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\src\AudioEndpoints.ps1')
 
 try {
-    if (-not [Environment]::Is64BitProcess -or
-        $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
-        $PSVersionTable.PSEdition -ne 'Desktop' -or
-        $PSVersionTable.PSVersion.Major -ne 5) { throw 'Use x64 Windows PowerShell 5.1.' }
-    if (-not ('HdmiArcSurround.CoreAudio' -as [type])) {
-        Add-Type -Path (Join-Path $PSScriptRoot '..\src\CoreAudio.cs') -ErrorAction Stop
-    }
-    $core = @([HdmiArcSurround.CoreAudio]::Enumerate())
-    $pnp = @(Get-AudioEndpointPnpInventory)
-    $media = @(Get-VbCableMediaInventory)
-    $rows = @(Join-AudioEndpointInventory -Core $core -Pnp $pnp -CableMedia $media)
+    $rows = @(Get-AudioEndpointInventory)
     [pscustomobject]@{
         State = 'Enumerated'
         EndpointCount = $rows.Count

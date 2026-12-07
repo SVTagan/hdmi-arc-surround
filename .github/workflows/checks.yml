@@ -25,3 +25,7 @@ jobs:
       - name: Test read-only audio endpoint diagnostics
         shell: powershell
         run: .\tests\Test-AudioEndpoints.ps1
+
+      - name: Test safe audio endpoint selection
+        shell: powershell
+        run: .\tests\Test-EndpointSelection.ps1

@@ -27,5 +27,19 @@
   "CleanupWorker": "Unable to fully remove the temporary package directory.",
   "ArchiveMissing": "Archive vendor\\VBCABLE_Driver_Pack46.zip not found. Place the original archive in the project's vendor folder.",
   "ArchiveCopyFailed": "Unable to prepare the temporary directory or copy Pack46. Check file access and available disk space.",
-  "ArchiveHashFailed": "Unable to confirm Pack46 SHA-256. Check that the original, unmodified archive of the required version is used."
+  "ArchiveHashFailed": "Unable to confirm Pack46 SHA-256. Check that the original, unmodified archive of the required version is used.",
+  "CableCaptureUnresolved": "Unable to identify one active VB-CABLE capture endpoint. Check the driver and recording devices.",
+  "CableRenderUnresolved": "Unable to identify an active playback endpoint of the same VB-CABLE. Check the driver and playback devices.",
+  "Ac3OutputUnknown": "Unable to confirm a compatible 48 kHz AC3 output. Check the TV connection and repeat diagnostics.",
+  "Ac3OutputMissing": "No active output with confirmed 48 kHz AC3 support. Turn on the TV and activate its HDMI connection.",
+  "EndpointInventoryAmbiguous": "Ambiguous endpoint IDs detected. Repeat diagnostics.",
+  "EndpointUnnamed": "Unnamed device",
+  "EndpointInvalidChoice": "Enter a number from the list or 0 to cancel.",
+  "EndpointUnknownOutputWarning": "Unable to confirm {0} additional possible outputs. They are excluded from selection.",
+  "EndpointRenderExplanation": "Select the regular CABLE Input, not CABLE In 16ch. If the names have changed and you are unsure, cancel.",
+  "EndpointRenderPrompt": "Regular VB-CABLE input number (0 to cancel)",
+  "EndpointOutputPrompt": "Target AC3 output number (0 to cancel)",
+  "EndpointSelected": "Selected: input {0}; capture {1}; AC3 output {2}.",
+  "EndpointPrivacyPending": "Capture access has not been tested yet. Windows may require microphone permission for the encoder.",
+  "EndpointSelectionOnly": "Diagnostic selection only: Windows settings and files have not been changed."
 }
