@@ -42,10 +42,12 @@ function Get-VbFormatPlan {
 }
 
 function Get-VbConfigurationSnapshot {
-    param([object[]]$Inventory)
+    param([object[]]$Inventory,[string]$RenderId,[string]$CaptureId)
     $rows=if ($PSBoundParameters.ContainsKey('Inventory')) { @($Inventory) } else { @(Get-AudioEndpointInventory) }
-    $pair=Get-StockVbFormatPair $rows
-    if (-not $pair) { throw 'Stock VB-CABLE pair not uniquely identified.' }
+    if ($RenderId -or $CaptureId) {
+        $pair=Get-SelectedVbFormatPair $rows $RenderId $CaptureId
+    } else { $pair=Get-StockVbFormatPair $rows }
+    if (-not $pair) { throw 'VB-CABLE pair not uniquely identified.' }
     $media=@(Get-VbCableMediaInventory)
     $a=Get-VbCableMediaAssessment $media
     if ($a.State -ne 'ReadyForEndpointCheck' -or $a.Warnings.Count -ne 0 -or
@@ -101,8 +103,12 @@ function Invoke-VbConfigurationStep {
 # Read/write callbacks allow CI to exercise the exact orchestration without
 # installing a driver or invoking the undocumented Windows APIs.
 function Invoke-VbFormatConfiguration {
-    param($InitialPair,[scriptblock]$ReadPair={ Get-VbConfigurationSnapshot },
+    param($InitialPair,[scriptblock]$ReadPair,
         [scriptblock]$WriteStep={ param($Step,$Pair) Invoke-VbConfigurationStep $Step $Pair })
+    if (-not $ReadPair) {
+        $rid=$InitialPair.Render.Id; $cid=$InitialPair.Capture.Id
+        $ReadPair={ Get-VbConfigurationSnapshot -RenderId $rid -CaptureId $cid }
+    }
     $current=$InitialPair
     $completed=@()
     $attempted=@()
@@ -155,7 +161,7 @@ function Invoke-VbFormatConfiguration {
 # capture-client initialization. The actual engine executable must be tested separately.
 function Invoke-VbCaptureAccessProbe {
     param($ExpectedPair)
-    $fresh=Get-VbConfigurationSnapshot
+    $fresh=Get-VbConfigurationSnapshot -RenderId $ExpectedPair.Render.Id -CaptureId $ExpectedPair.Capture.Id
     if (-not (Test-VbSameConfigurationIdentity $ExpectedPair $fresh) -or
         (Get-VbFormatPlan $fresh).State -ne 'Ready') {
         throw 'Selected endpoints changed or are not configured.'

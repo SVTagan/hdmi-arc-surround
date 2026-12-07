@@ -78,3 +78,18 @@ function Get-VbCableRenderChoice {
         Candidates = @($manual)
     }
 }
+
+
+function Read-LocalEndpointChoice {
+    param([object[]]$Items,[string]$Prompt,$Messages)
+    if ($Items.Count -eq 1) { return $Items[0] }
+    for ($i=0;$i -lt $Items.Count;$i++) {
+        Write-Host ('  {0}. {1} [{2} ch / {3} Hz] {4}' -f ($i+1),$Items[$i].Name,$Items[$i].MixChannels,$Items[$i].MixRate,$Items[$i].Id)
+    }
+    while ($true) {
+        $index=Get-EndpointChoiceIndex -Answer (Read-Host $Prompt) -Count $Items.Count
+        if ($index -eq -1) { return $null }
+        if ($index -ge 0) { return $Items[$index] }
+        Write-VbCableStatus WARN $Messages.EndpointInvalidChoice
+    }
+}

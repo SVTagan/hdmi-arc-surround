@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SVTagan
 # Controlled finite foreground playback trial; not a runtime supervisor.
 [CmdletBinding()]
-param([string]$ArchivePath,[switch]$Installed,[ValidateRange(10,120)][int]$DurationSeconds=60,
+param([string]$ArchivePath,[switch]$Installed,[string]$RenderId,[string]$CaptureId,[string]$OutputId,[ValidateRange(10,120)][int]$DurationSeconds=60,
       [ValidateSet('auto','ru','en')][string]$Language='auto')
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '..\src\VbCable.ps1')
@@ -19,11 +19,16 @@ $msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$Language.jso
 try {
     if (-not $ArchivePath) { $ArchivePath=Join-Path $PSScriptRoot ('..\vendor\'+(Get-EncoderPackageSpec).Name) }
     $archive=Test-EncoderArchive $ArchivePath
-    $pair=Get-VbConfigurationSnapshot
+    $pair=Get-VbConfigurationSnapshot -RenderId $RenderId -CaptureId $CaptureId
     Add-Type -Path (Join-Path $PSScriptRoot '..\src\CaptureFormatPolicy.cs') -ErrorAction Stop
     if ((Get-VbFormatPlan $pair).State -ne 'Ready') { throw $msg.FormatManual }
     $outputs=@(Get-EncoderTrialSelection $pair @(Get-AudioEndpointInventory))
-    if ($outputs.Count -eq 1) { $output=$outputs[0] }
+    if ($OutputId) {
+        $matches=@($outputs | Where-Object Id -CEQ $OutputId)
+        if ($matches.Count -ne 1) { throw $msg.EncoderChanged }
+        $output=$matches[0]
+    }
+    elseif ($outputs.Count -eq 1) { $output=$outputs[0] }
     else {
         for ($i=0;$i -lt $outputs.Count;$i++) { Write-Host ('  {0}. {1} [{2}]' -f ($i+1),$outputs[$i].Name,$outputs[$i].Id) }
         while ($true) {
@@ -45,7 +50,7 @@ try {
         $trial=New-EncoderTrialDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config
     }
     Write-Host ('[INFO] '+$trial.Config)
-    $fresh=Get-VbConfigurationSnapshot
+    $fresh=Get-VbConfigurationSnapshot -RenderId $pair.Render.Id -CaptureId $pair.Capture.Id
     if (-not (Test-VbSameConfigurationIdentity $pair $fresh) -or
         (Get-VbFormatPlan $fresh).State -ne 'Ready' -or
         -not (Test-EncoderOutputStillValid $output @(Get-AudioEndpointInventory)) -or

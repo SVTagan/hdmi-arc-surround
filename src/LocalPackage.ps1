@@ -163,7 +163,7 @@ function Assert-LocalRemovalScope {
     $manifest=Join-Path $Root '.installed-files'
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Installation file list missing. Remove manually.' }
     $allowed=@([IO.File]::ReadAllLines($manifest))
-    $allowed+=@('.installed-files','.restart-pending')
+    $allowed+=@('.installed-files','.restart-pending','config.json')
     $runtime=Join-Path $Root 'runtime'
     if (Test-Path -LiteralPath $runtime) {
         [void](Assert-PlainLocalDirectory $runtime)

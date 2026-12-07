@@ -81,3 +81,23 @@ function Test-RenderSpeakerBaseline {
     $Endpoint.MixFormat.RawBase64 -ceq '/v8GAIC7AAAAlBEAGAAgABYAIAA/AAAAAwAAAAAAEACAAACqADibcQ==' -and
     $Endpoint.MixChannels -eq 6 -and $Endpoint.MixRate -eq 48000 -and $Endpoint.MixBits -eq 32
 }
+
+
+# Explicit selection is accepted only within a single verified cable parent.
+# The known 16-channel role is never offered for automatic 5.1 writes.
+function Get-SelectedVbFormatPair {
+    param([object[]]$Inventory,[string]$RenderId,[string]$CaptureId)
+    $active=@($Inventory | Where-Object State -eq 1)
+    if (@($active | Group-Object Id | Where-Object { -not $_.Name -or $_.Count -ne 1 }).Count) { return }
+    $c=@($active | Where-Object { $_.Flow -eq 'Capture' -and $_.VbCable -eq 'Confirmed' })
+    $r=@($active | Where-Object { $_.Flow -eq 'Render' -and $_.VbCable -eq 'Confirmed' })
+    if ($c.Count -ne 1 -or $c[0].Id -cne $CaptureId -or -not $c[0].Parent -or
+        $c[0].ActivationHResult -ne '0x00000000' -or
+        @($r | Where-Object Parent -ne $c[0].Parent).Count -or
+        @($active | Where-Object { $_.Parent -eq $c[0].Parent -and $_.VbCable -ne 'Confirmed' }).Count) { return }
+    $selected=@($r | Where-Object { $_.Id -ceq $RenderId -and
+        $_.Name -ne 'CABLE In 16ch (VB-Audio Virtual Cable)' -and
+        $_.ActivationHResult -eq '0x00000000' })
+    if ($selected.Count -ne 1) { return }
+    [pscustomobject]@{Render=$selected[0];Capture=$c[0]}
+}

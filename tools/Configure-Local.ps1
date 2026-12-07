@@ -7,6 +7,12 @@ $root=Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
+. (Join-Path $root 'src\ProjectConfig.ps1')
+. (Join-Path $root 'src\VbCable.ps1')
+. (Join-Path $root 'src\AudioEndpoints.ps1')
+. (Join-Path $root 'src\EndpointSelection.ps1')
+. (Join-Path $root 'src\AudioFormatAssessment.ps1')
+. (Join-Path $root 'src\AudioConfiguration.ps1')
 $Language=Get-LocalLanguage $root $Language
 $msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 try {
@@ -35,15 +41,47 @@ try {
         exit 4
     }
     if ($state -ne 'Continue') { exit $code }
-    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Configure-VbCableAudio.ps1') -Apply -ManualFallback -CheckCaptureAccess -Language $Language
-    $code=$LASTEXITCODE
-    if ((Get-LocalPhaseState $code) -ne 'Continue') { exit $code }
+    if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw $msg.EncoderAlreadyRunning }
+    $previous=$null
+    if (Test-Path -LiteralPath (Join-Path $root 'config.json')) {
+        $previous=Read-ProjectConfig $root
+    }
     Write-VbCableStatus INFO $msg.LocalTv
     if ((Read-Host $msg.LocalTvReady) -ne 'y') { exit 3 }
-    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Encoder.ps1') -Language $Language -Installed
+    $inventory=@(Get-AudioEndpointInventory)
+    $c=Get-AudioEndpointCandidates $inventory
+    if ($c.State -ne 'Ready') { Write-VbCableStatus WARN $msg.($c.State); exit 2 }
+    $choice=Get-VbCableRenderChoice $c.Render
+    if ($choice.Candidates.Count -eq 0) { throw $msg.EndpointRegularRenderMissing }
+    if ($choice.Automatic) { $render=$choice.Selected }
+    else {
+        Write-VbCableStatus INFO $msg.EndpointRenderExplanation
+        # Even a sole renamed render must be explicitly confirmed.
+        if ($choice.Candidates.Count -eq 1) {
+            $render=$choice.Candidates[0]
+            Write-Host $render.Name
+            if ((Read-Host $msg.EndpointConfirmRender) -ne 'y') { exit 3 }
+        } else { $render=Read-LocalEndpointChoice $choice.Candidates $msg.EndpointRenderPrompt $msg }
+    }
+    if (-not $render) { exit 3 }
+    $output=Read-LocalEndpointChoice $c.Output $msg.EndpointOutputPrompt $msg
+    if (-not $output) { exit 3 }
+    $pair=Get-VbConfigurationSnapshot -Inventory $inventory -RenderId $render.Id -CaptureId $c.Capture.Id
+    Write-VbCableStatus INFO (Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath)
+    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Configure-VbCableAudio.ps1') -Apply -ManualFallback -CheckCaptureAccess -Language $Language -RenderId $pair.Render.Id -CaptureId $pair.Capture.Id
+    $code=$LASTEXITCODE
+    if ($code -ne 0) { exit $code }
+    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Test-Encoder.ps1') -Language $Language -Installed -RenderId $pair.Render.Id -CaptureId $pair.Capture.Id -OutputId $output.Id
     $code=$LASTEXITCODE
     if ($code -ne 0) { exit $code }
     if ((Read-Host $msg.LocalSpeakersOK) -ne 'y') { Write-VbCableStatus WARN $msg.LocalUnverified; exit 2 }
+    $freshInventory=@(Get-AudioEndpointInventory)
+    $fresh=Get-VbConfigurationSnapshot -Inventory $freshInventory -RenderId $pair.Render.Id -CaptureId $pair.Capture.Id
+    Add-Type -Path (Join-Path $root 'src\CaptureFormatPolicy.cs')
+    if (-not (Test-VbSameConfigurationIdentity $pair $fresh) -or
+        (Get-VbFormatPlan $fresh).State -ne 'Ready' -or
+        -not (Test-EncoderOutputStillValid $output $freshInventory)) { throw $msg.EncoderChanged }
+    Write-ProjectConfig $root (New-ProjectConfig $Language $fresh $output $previous)
     Write-VbCableStatus OK $msg.LocalComplete
     exit 0
 }

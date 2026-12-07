@@ -57,3 +57,7 @@ jobs:
       - name: Test local installer orchestration
         shell: powershell
         run: .\tests\Test-LocalPackage.ps1
+
+      - name: Test project config and explicit endpoint selection
+        shell: powershell
+        run: .\tests\Test-ProjectConfig.ps1
