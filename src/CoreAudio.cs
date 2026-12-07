@@ -28,7 +28,7 @@ namespace HdmiArcSurround
     {
         [PreserveSig] int Activate(ref Guid iid, uint clsCtx, IntPtr parameters,
             [MarshalAs(UnmanagedType.IUnknown)] out object instance);
-        [PreserveSig] int OpenPropertyStore(uint access, out IntPtr properties);
+        [PreserveSig] int OpenPropertyStore(uint access, out IPropertyStore properties);
         [PreserveSig] int GetId(out IntPtr id);
         [PreserveSig] int GetState(out uint state);
     }
@@ -45,6 +45,45 @@ namespace HdmiArcSurround
         [PreserveSig] int GetCurrentPadding(out uint frames);
         [PreserveSig] int IsFormatSupported(int mode, IntPtr format, IntPtr closest);
         [PreserveSig] int GetMixFormat(out IntPtr format);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct PropertyKey
+    {
+        public Guid FormatId;
+        public uint PropertyId;
+        public PropertyKey(string id, uint pid) { FormatId = new Guid(id); PropertyId = pid; }
+    }
+
+    // Native x64 PROPVARIANT: union starts at 8, BLOB pointer at 16.
+    // The application entry point explicitly requires x64 Windows PowerShell.
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    internal struct PropVariant
+    {
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public uint UInt32;
+        [FieldOffset(16)] public IntPtr BlobPointer;
+    }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IPropertyStore
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+    }
+
+    public sealed class DeviceWaveFormat
+    {
+        public int Tag { get; set; }
+        public int Channels { get; set; }
+        public uint Rate { get; set; }
+        public int ContainerBits { get; set; }
+        public int? ValidBits { get; set; }
+        public uint? ChannelMask { get; set; }
+        public string SubFormat { get; set; }
+        public string RawBase64 { get; set; }
     }
 
     public sealed class ProbeResult
@@ -64,6 +103,11 @@ namespace HdmiArcSurround
         public int? MixBits { get; set; }
         public string MixHResult { get; set; }
         public string ActivationHResult { get; set; }
+        public DeviceWaveFormat DeviceFormat { get; set; }
+        public string DeviceFormatStatus { get; set; }
+        public uint? PhysicalSpeakers { get; set; }
+        public string PhysicalSpeakersStatus { get; set; }
+        public string PropertyStoreHResult { get; set; }
         public ProbeResult Ac3At48k { get; set; }
         public ProbeResult Ac3At44k { get; set; }
     }
@@ -73,6 +117,94 @@ namespace HdmiArcSurround
         private static readonly Guid EnumeratorClass = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
         private static readonly Guid DolbyDigital = new Guid("00000092-0000-0010-8000-00AA00389B71");
         private const int Unsupported = unchecked((int)0x88890008);
+
+        [DllImport("ole32.dll")]
+        private static extern int PropVariantClear(ref PropVariant value);
+
+        public static DeviceWaveFormat ParseDeviceFormat(byte[] data)
+        {
+            if (data == null || data.Length < 16 || data.Length > 4096 || data.Length == 17)
+                throw new ArgumentException("Invalid WAVEFORMAT length.");
+            int tag = BitConverter.ToUInt16(data, 0);
+            int extra = data.Length >= 18 ? BitConverter.ToUInt16(data, 16) : 0;
+            if (data.Length == 16 && tag != 1)
+                throw new ArgumentException("Truncated WAVEFORMATEX.");
+            if (data.Length >= 18 && extra > data.Length - 18)
+                throw new ArgumentException("Truncated WAVEFORMATEX extension.");
+            var format = new DeviceWaveFormat {
+                Tag = tag, Channels = BitConverter.ToUInt16(data, 2),
+                Rate = BitConverter.ToUInt32(data, 4), ContainerBits = BitConverter.ToUInt16(data, 14),
+                RawBase64 = Convert.ToBase64String(data)
+            };
+            if (format.Channels == 0 || format.Rate == 0)
+                throw new ArgumentException("Invalid channel count or sample rate.");
+            if (tag == 0xfffe)
+            {
+                if (extra < 22 || data.Length < 40)
+                    throw new ArgumentException("Truncated WAVEFORMATEXTENSIBLE.");
+                format.ValidBits = BitConverter.ToUInt16(data, 18);
+                format.ChannelMask = BitConverter.ToUInt32(data, 20);
+                var guid = new byte[16];
+                Buffer.BlockCopy(data, 24, guid, 0, 16);
+                format.SubFormat = new Guid(guid).ToString();
+            }
+            else if (tag == 1 || tag == 3)
+                format.ValidBits = format.ContainerBits;
+            return format;
+        }
+
+        private static void ReadDeviceFormat(IPropertyStore store, AudioEndpoint result)
+        {
+            var key = new PropertyKey("F19F064D-082C-4E27-BC73-6882A1BB8E4C", 0);
+            PropVariant value = new PropVariant();
+            try
+            {
+                int hr = store.GetValue(ref key, out value);
+                if (hr != 0) { result.DeviceFormatStatus = Hex(hr); return; }
+                if (value.Type == 0) { result.DeviceFormatStatus = "Missing"; return; }
+                if (value.Type != 65 || value.BlobPointer == IntPtr.Zero ||
+                    value.UInt32 < 16 || value.UInt32 > 4096)
+                { result.DeviceFormatStatus = "InvalidBlob"; return; }
+                byte[] data = new byte[(int)value.UInt32];
+                Marshal.Copy(value.BlobPointer, data, 0, data.Length);
+                try { result.DeviceFormat = ParseDeviceFormat(data); result.DeviceFormatStatus = "Read"; }
+                catch (ArgumentException) { result.DeviceFormatStatus = "InvalidFormat"; }
+            }
+            finally { PropVariantClear(ref value); }
+        }
+
+        private static void ReadPhysicalSpeakers(IPropertyStore store, AudioEndpoint result)
+        {
+            var key = new PropertyKey("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E", 3);
+            PropVariant value = new PropVariant();
+            try
+            {
+                int hr = store.GetValue(ref key, out value);
+                if (hr != 0) { result.PhysicalSpeakersStatus = Hex(hr); return; }
+                if (value.Type == 0) { result.PhysicalSpeakersStatus = "Missing"; return; }
+                if (value.Type != 19) { result.PhysicalSpeakersStatus = "InvalidType"; return; }
+                result.PhysicalSpeakers = value.UInt32;
+                result.PhysicalSpeakersStatus = "Read";
+            }
+            finally { PropVariantClear(ref value); }
+        }
+
+        private static void ReadEndpointProperties(IMMDevice device, AudioEndpoint result)
+        {
+            if (IntPtr.Size != 8) throw new PlatformNotSupportedException("x64 required.");
+            IPropertyStore store = null;
+            result.DeviceFormatStatus = "Unknown";
+            result.PhysicalSpeakersStatus = "Unknown";
+            try
+            {
+                int hr = device.OpenPropertyStore(0, out store); // STGM_READ
+                result.PropertyStoreHResult = Hex(hr);
+                if (hr != 0 || store == null) return;
+                ReadDeviceFormat(store, result);
+                ReadPhysicalSpeakers(store, result);
+            }
+            finally { Release(store); }
+        }
 
         private static string Hex(int hr) { return "0x" + unchecked((uint)hr).ToString("X8"); }
         private static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
@@ -148,6 +280,7 @@ namespace HdmiArcSurround
             uint state;
             Check(device.GetState(out state));
             result.State = state;
+            ReadEndpointProperties(device, result);
             object instance = null;
             try
             {

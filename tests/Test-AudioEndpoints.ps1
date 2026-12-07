@@ -70,3 +70,41 @@ $tokens=$null; $errors=$null
 [void][System.Management.Automation.Language.Parser]::ParseFile(
     (Join-Path $PSScriptRoot '..\tools\Inspect-AudioEndpoints.ps1'), [ref]$tokens, [ref]$errors)
 Assert-Equal 'diagnostic script syntax' @($errors).Count 0
+
+
+# Device-format property parsing is independent of the shared mix format.
+$pcm = [byte[]](1,0,2,0,128,187,0,0,0,238,2,0,4,0,16,0)
+$f = [HdmiArcSurround.CoreAudio]::ParseDeviceFormat($pcm)
+Assert-Equal 'legacy PCM channels' $f.Channels 2
+Assert-Equal 'legacy PCM rate' $f.Rate 48000
+Assert-Equal 'legacy PCM valid bits' $f.ValidBits 16
+Assert-Equal 'legacy PCM mask absent' ($null -eq $f.ChannelMask) $true
+Assert-Equal 'legacy PCM raw snapshot' $f.RawBase64 ([Convert]::ToBase64String($pcm))
+$ext = [HdmiArcSurround.CoreAudio]::BuildAc3Format(48000,$false)
+# Convert the fixture to six-channel PCM with 24 valid bits in a 32-bit container.
+$ext[2]=6; $ext[12]=24; $ext[14]=32; $ext[18]=24; $ext[24]=1
+[Array]::Copy([BitConverter]::GetBytes([int](48000*24)),0,$ext,8,4)
+$f = [HdmiArcSurround.CoreAudio]::ParseDeviceFormat($ext)
+Assert-Equal 'extensible PCM channels' $f.Channels 6
+Assert-Equal 'extensible container bits' $f.ContainerBits 32
+Assert-Equal 'extensible valid bits' $f.ValidBits 24
+Assert-Equal 'extensible back mask' $f.ChannelMask 63
+Assert-Equal 'extensible PCM subtype' $f.SubFormat '00000001-0000-0010-8000-00aa00389b71'
+[Array]::Copy([BitConverter]::GetBytes([int]0x60f),0,$ext,20,4)
+Assert-Equal 'side mask distinct' ([HdmiArcSurround.CoreAudio]::ParseDeviceFormat($ext)).ChannelMask 1551
+[Array]::Clear($ext,20,4)
+Assert-Equal 'zero capture mask retained' ([HdmiArcSurround.CoreAudio]::ParseDeviceFormat($ext)).ChannelMask 0
+foreach ($bad in @([byte[]]@(1,0),[byte[]]($ext[0..38]),[byte[]]($pcm+@(0)))) {
+    $rejected=$false
+    try { [void][HdmiArcSurround.CoreAudio]::ParseDeviceFormat($bad) } catch { $rejected=$true }
+    Assert-Equal 'truncated format rejected' $rejected $true
+}
+$core[0].DeviceFormat=$f
+$core[0].DeviceFormatStatus='Read'
+$core[0].PhysicalSpeakers=63
+$core[0].PhysicalSpeakersStatus='Read'
+$rows=@(Join-AudioEndpointInventory -Core $core -Pnp $pnp -CableMedia $media)
+Assert-Equal 'device format retained per ID' $rows[0].DeviceFormat.Channels 6
+Assert-Equal 'mix channels independent' $rows[0].MixChannels 2
+Assert-Equal 'physical mask retained' $rows[0].PhysicalSpeakers 63
+Assert-Equal 'missing format not invented' ($null -eq $rows[1].DeviceFormat) $true

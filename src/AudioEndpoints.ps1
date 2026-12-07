@@ -57,6 +57,11 @@ function Join-AudioEndpointInventory {
             MixBits = $endpoint.MixBits
             MixHResult = $endpoint.MixHResult
             ActivationHResult = $endpoint.ActivationHResult
+            PropertyStoreHResult = $endpoint.PropertyStoreHResult
+            DeviceFormat = $endpoint.DeviceFormat
+            DeviceFormatStatus = $endpoint.DeviceFormatStatus
+            PhysicalSpeakers = $endpoint.PhysicalSpeakers
+            PhysicalSpeakersStatus = $endpoint.PhysicalSpeakersStatus
             Ac3At48k = $endpoint.Ac3At48k
             Ac3At44k = $endpoint.Ac3At44k
         }
