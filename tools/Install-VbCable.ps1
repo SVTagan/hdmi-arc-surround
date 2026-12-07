@@ -4,7 +4,9 @@
 [CmdletBinding()]
 param(
     [ValidateSet('auto','ru','en')][string]$Language = 'auto',
-    [switch]$VerifyPackageOnly
+    [ValidateSet('Silent','Gui')][string]$Mode = 'Silent',
+    [switch]$VerifyPackageOnly,
+    [switch]$ElevatedWorker
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\src\VbCable.ps1')
@@ -18,8 +20,6 @@ if ($Language -eq 'auto') {
 $Language = Get-VbCableSetupLanguage -Language $Language -GeoId $geo
 $messages = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $archive = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\vendor\VBCABLE_Driver_Pack46.zip'))
-$stage = $null
-$exitCode = 1
 
 try {
     if (-not [Environment]::Is64BitProcess -or
@@ -27,82 +27,70 @@ try {
         $PSVersionTable.PSEdition -ne 'Desktop' -or
         $PSVersionTable.PSVersion.Major -ne 5) { throw $messages.Platform }
 
-    if (-not $VerifyPackageOnly) {
+    if ($ElevatedWorker) {
+        if ($VerifyPackageOnly -or -not (Test-VbCableAdministrator)) { exit 26 }
+        exit (Invoke-VbCableSetupWork -Archive $archive -Mode $Mode)
+    }
+
+    if ($VerifyPackageOnly) {
+        $code = Invoke-VbCableSetupWork -Archive $archive -VerifyPackageOnly
+    }
+    else {
         $decision = Get-VbCableSetupDecision -WarningMessages $messages
         if ($decision -eq 'SkipToEndpointCheck') {
-            Write-Host $messages.Skip
+            Write-VbCableStatus OK $messages.Skip
             exit 0
         }
         if ($decision -ne 'NeedInventory') {
-            Write-Host ($messages.Attention -f $decision)
+            Write-VbCableStatus WARN ($messages.Attention -f $decision)
             exit 2
         }
-        if (-not (Test-VbCableAdministrator)) {
-            if ((Read-Host $messages.Elevate) -ne 'y') { exit 3 }
-            # Absolute script path; do not rely on elevated working directory.
+        Write-VbCableStatus INFO $messages.Donationware
+        Write-VbCableStatus WARN $messages.AudioSwitch
+        $consent = if ($Mode -eq 'Gui') { $messages.ConsentGui } else { $messages.ConsentSilent }
+        if ((Read-Host $consent) -ne 'y') {
+            Write-VbCableStatus INFO $messages.Declined
+            exit 3
+        }
+        Write-VbCableStatus INFO $messages.Working
+        if (Test-VbCableAdministrator) {
+            $code = Invoke-VbCableSetupWork -Archive $archive -Mode $Mode
+        }
+        else {
             $exe = Join-Path $PSHOME 'powershell.exe'
-            $argsLine = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Language {1}' -f $PSCommandPath, $Language
-            $child = Start-Process -FilePath $exe -ArgumentList $argsLine -Verb RunAs -Wait -PassThru -ErrorAction Stop
-            exit $child.ExitCode
-        }
-        $decision = Get-VbCableSetupDecision -IncludeDriverStore -WarningMessages $messages
-        if ($decision -eq 'SkipToEndpointCheck') {
-            Write-Host $messages.Skip
-            exit 0
-        }
-        if ($decision -ne 'OfferSetup') {
-            Write-Host ($messages.Attention -f $decision)
-            exit 2
+            $argsLine = Get-VbCableElevationArguments -ScriptPath $PSCommandPath -Language $Language -Mode $Mode
+            try {
+                $child = Start-Process -FilePath $exe -ArgumentList $argsLine -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+                $code = $child.ExitCode
+            }
+            catch {
+                $ex = $_.Exception
+                while ($ex -and -not ($ex -is [ComponentModel.Win32Exception])) { $ex = $ex.InnerException }
+                if ($ex -and $ex.NativeErrorCode -eq 1223) {
+                    Write-VbCableStatus WARN $messages.ElevationCancelled
+                    exit 3
+                }
+                throw
+            }
         }
     }
 
-    # Unique staging directory. Copy first, verify the exact bytes used for extraction.
-    $stage = Join-Path ([IO.Path]::GetTempPath()) ('hdmi-arc-vbcable-' + [guid]::NewGuid().ToString('N'))
-    [void](New-Item -Path $stage -ItemType Directory -ErrorAction Stop)
-    $copy = Join-Path $stage 'VBCABLE_Driver_Pack46.zip'
-    Copy-Item -LiteralPath $archive -Destination $copy -ErrorAction Stop
-    Assert-VbCableArchive -Path $copy
-    $extracted = Join-Path $stage 'package'
-    Expand-Archive -LiteralPath $copy -DestinationPath $extracted -ErrorAction Stop
-    Assert-VbCableExtractedPackage -Directory $extracted
-    Write-Host $messages.Verified
-    if ($VerifyPackageOnly) {
-        $exitCode = 0
+    $result = Get-VbCableWorkerResult -Code $code
+    if ($result.Hash) { Write-VbCableStatus OK $messages.HashOK }
+    if ($result.Signatures) { Write-VbCableStatus OK $messages.SignaturesOK }
+    $level = if ($result.ExitCode -in @(0,4)) { 'OK' } elseif ($result.ExitCode -eq 2) { 'WARN' } else { 'ERROR' }
+    Write-VbCableStatus $level $messages.($result.Key)
+    if ($result.ExitCode -eq 4) {
+        Write-VbCableStatus WARN $messages.Restart
     }
-    else {
-        Write-Host $messages.Donationware
-        if ((Read-Host $messages.Consent) -ne 'y') {
-            $exitCode = 3
-        }
-        else {
-            # Refresh inventory after confirmation. Never launch on stale approval.
-            $decision = Get-VbCableSetupDecision -IncludeDriverStore -WarningMessages $messages
-            if ($decision -eq 'SkipToEndpointCheck') {
-                Write-Host $messages.Skip
-                $exitCode = 0
-            }
-            elseif ($decision -ne 'OfferSetup') {
-                Write-Host ($messages.Attention -f $decision)
-                $exitCode = 2
-            }
-            else {
-                $code = Invoke-VbCableVendorSetup -Directory $extracted
-                Write-Host ($messages.VendorExit -f $code)
-                # The vendor's exit-code contract is unknown. Never infer installation success.
-                Write-Host $messages.Restart
-                $exitCode = 4
-            }
-        }
+    elseif ($result.ExitCode -eq 2 -or $result.ExitCode -eq 1) {
+        Write-VbCableStatus INFO $messages.InspectBeforeRetry
     }
+    if ($result.Cleanup) { Write-VbCableStatus WARN $messages.CleanupWorker }
+    exit $result.ExitCode
 }
 catch {
-    Write-Host ($messages.Error -f $_.Exception.Message)
-    $exitCode = 1
+    if ($ElevatedWorker) { exit 26 }
+    Write-VbCableStatus ERROR ($messages.Error -f $_.Exception.Message)
+    exit 1
 }
-finally {
-    if ($stage -and (Test-Path -LiteralPath $stage -PathType Container)) {
-        try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop }
-        catch { Write-Warning ($messages.Cleanup -f $stage) }
-    }
-}
-exit $exitCode

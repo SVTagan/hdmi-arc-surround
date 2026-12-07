@@ -59,3 +59,53 @@ Assert-Equal 'missing requires inventory' (Get-VbCableSetupDecision) 'NeedInvent
 Assert-Equal 'no elevation path does not query DISM' $script:storeCalls 0
 Assert-Equal 'confirmed absence offers setup' (Get-VbCableSetupDecision -IncludeDriverStore) 'OfferSetup'
 Assert-Equal 'DISM queried once' $script:storeCalls 1
+
+
+# Pure result protocol and elevation arguments; no real UAC or Setup.
+foreach ($fixture in @(
+    @{Code=0;Key='Skip';Exit=0}, @{Code=2;Key='Blocked';Exit=2},
+    @{Code=20;Key='ArchiveFailed';Exit=1}, @{Code=21;Key='ExtractFailed';Exit=1},
+    @{Code=22;Key='SignatureFailed';Exit=1}, @{Code=23;Key='SetupFailed';Exit=1},
+    @{Code=24;Key='SetupUncertain';Exit=2}, @{Code=25;Key='InstalledPendingRestart';Exit=4},
+    @{Code=26;Key='WorkerFailed';Exit=1}, @{Code=27;Key='VerifiedOnly';Exit=0},
+    @{Code=99;Key='WorkerFailed';Exit=1}, @{Code=1025;Key='InstalledPendingRestart';Exit=4}
+)) {
+    $r = Get-VbCableWorkerResult $fixture.Code
+    Assert-Equal "worker $($fixture.Code) message" $r.Key $fixture.Key
+    Assert-Equal "worker $($fixture.Code) exit" $r.ExitCode $fixture.Exit
+    Assert-Equal "worker $($fixture.Code) locale exists" ($null -ne $ru.PSObject.Properties[$r.Key] -and $null -ne $en.PSObject.Properties[$r.Key]) $true
+}
+Assert-Equal 'cleanup warning' (Get-VbCableWorkerResult 1025).Cleanup $true
+Assert-Equal 'signature failure not verified' (Get-VbCableWorkerResult 22).Signatures $false
+Assert-Equal 'archive failure not verified' (Get-VbCableWorkerResult 20).Hash $false
+Assert-Equal 'setup success verified' (Get-VbCableWorkerResult 25).Signatures $true
+Assert-Equal 'absolute quoted worker arguments' (Get-VbCableElevationArguments 'D:\Folder with spaces\Install-VbCable.ps1' ru Silent) '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "D:\Folder with spaces\Install-VbCable.ps1" -Language ru -Mode Silent -ElevatedWorker'
+
+$dev = @{InstanceId='ROOT\MEDIA\0000';Version='3.5.2.0'}
+$m = @{State='ReadyForEndpointCheck';MatchingCount=1;HealthyCount=1;UnidentifiedCount=0;Warnings=@();Devices=@($dev)}
+$s = @{State='Present';PackageCount=1;UncertainCount=0;Packages=@(@{Version='3.5.2.0'})}
+Assert-Equal 'fresh installation accepted' (Test-VbCableFreshInstallation $m $m $s) $true
+$m.MatchingCount=2
+Assert-Equal 'duplicate fresh device rejected' (Test-VbCableFreshInstallation $m $m $s) $false
+$m.MatchingCount=1
+$s.UncertainCount=1
+Assert-Equal 'uncertain fresh package rejected' (Test-VbCableFreshInstallation $m $m $s) $false
+$s.UncertainCount=0
+$dev.Version='3.5.1.0'
+Assert-Equal 'unexpected fresh driver version rejected' (Test-VbCableFreshInstallation $m $m $s) $false
+$dev.Version='3.5.2.0'
+$m.Warnings=@('IncompleteMediaInventory')
+Assert-Equal 'fresh media warning rejected' (Test-VbCableFreshInstallation $m $m $s) $false
+
+# Mock vendor invocation, including the GUI fallback with no silent arguments.
+function Test-VbCableAdministrator { $true }
+function Assert-VbCableExtractedPackage { param($Directory) }
+function Start-Process {
+    param($FilePath,$WorkingDirectory,[switch]$Wait,[switch]$PassThru,$ErrorAction,$ArgumentList)
+    $script:vendorArgs = @($ArgumentList | Where-Object { $_ })
+    [pscustomobject]@{ExitCode=0}
+}
+Assert-Equal 'silent vendor return' (Invoke-VbCableVendorSetup -Directory $PSScriptRoot) 0
+Assert-Equal 'silent vendor arguments' ($script:vendorArgs -join ' ') '-i -h'
+Assert-Equal 'GUI vendor return' (Invoke-VbCableVendorSetup -Directory $PSScriptRoot -Mode Gui) 0
+Assert-Equal 'GUI has no silent arguments' $script:vendorArgs.Count 0

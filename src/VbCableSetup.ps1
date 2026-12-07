@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 SVTagan
 
-# Stage 1 only: the exact original package. No downloading or silent flags.
+# Stage 1 only: the exact original package. No downloading. Silent flags are scoped to pinned Pack46.
 function Assert-VbCableArchive {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
@@ -76,11 +76,140 @@ function Get-VbCableSetupDecision {
 }
 
 function Invoke-VbCableVendorSetup {
-    param([Parameter(Mandatory)][string]$Directory)
+    param([Parameter(Mandatory)][string]$Directory, [ValidateSet('Silent','Gui')][string]$Mode = 'Silent')
     $path = Join-Path $Directory 'VBCABLE_Setup_x64.exe'
     if (-not (Test-VbCableAdministrator)) { throw 'Administrator rights required for Setup.' }
     Assert-VbCableExtractedPackage -Directory $Directory
-    # Vendor GUI; no undocumented arguments. Wait for its process tree.
-    $process = Start-Process -FilePath $path -WorkingDirectory $Directory -Wait -PassThru -ErrorAction Stop
+    $start = @{ FilePath=$path; WorkingDirectory=$Directory; Wait=$true; PassThru=$true; ErrorAction='Stop' }
+    if ($Mode -eq 'Silent') { $start.ArgumentList = @('-i','-h') }
+    $process = Start-Process @start
     return $process.ExitCode
+}
+
+
+# Fresh installation only: stricter than the existing-driver skip path.
+function Test-VbCableFreshInstallation {
+    param($Present, $Registered, $Store)
+    foreach ($media in @($Present, $Registered)) {
+        if ($media.State -ne 'ReadyForEndpointCheck' -or
+            $media.MatchingCount -ne 1 -or $media.HealthyCount -ne 1 -or
+            $media.UnidentifiedCount -ne 0 -or @($media.Warnings).Count -ne 0 -or
+            @($media.Devices).Count -ne 1 -or $media.Devices[0].Version -ne '3.5.2.0') { return $false }
+    }
+    return ($Present.Devices[0].InstanceId -eq $Registered.Devices[0].InstanceId -and
+        $Store.State -eq 'Present' -and $Store.PackageCount -eq 1 -and
+        $Store.UncertainCount -eq 0 -and @($Store.Packages).Count -eq 1 -and
+        $Store.Packages[0].Version -eq '3.5.2.0')
+}
+
+# Fixed worker result codes, no writable result file or arbitrary command channel.
+# 0 skip, 2 blocked, 20 archive, 21 extract, 22 signatures,
+# 23 vendor error, 24 vendor closed / state uncertain, 25 detected (restart),
+# 26 preflight/worker error, 27 verified-only. +1000 cleanup warning.
+function Get-VbCableWorkerResult {
+    param([int]$Code)
+    $cleanup = ($Code -ge 1000 -and $Code -le 1027)
+    if ($cleanup) { $Code -= 1000 }
+    $key = 'WorkerFailed'; $exitCode = 1; $hash = $false; $signatures = $false
+    switch ($Code) {
+        0 { $key='Skip'; $exitCode=0 }
+        2 { $key='Blocked'; $exitCode=2 }
+        20 { $key='ArchiveFailed' }
+        21 { $key='ExtractFailed'; $hash=$true }
+        22 { $key='SignatureFailed'; $hash=$true }
+        23 { $key='SetupFailed'; $hash=$true; $signatures=$true }
+        24 { $key='SetupUncertain'; $exitCode=2; $hash=$true; $signatures=$true }
+        25 { $key='InstalledPendingRestart'; $exitCode=4; $hash=$true; $signatures=$true }
+        26 { $key='WorkerFailed' }
+        27 { $key='VerifiedOnly'; $exitCode=0; $hash=$true; $signatures=$true }
+    }
+    [pscustomobject]@{ Key=$key; ExitCode=$exitCode; Hash=$hash; Signatures=$signatures; Cleanup=$cleanup }
+}
+
+function New-VbCableStage {
+    param([switch]$Elevated)
+    $name = 'hdmi-arc-vbcable-' + [guid]::NewGuid().ToString('N')
+    if (-not $Elevated) {
+        $path = Join-Path ([IO.Path]::GetTempPath()) $name
+        [void](New-Item -Path $path -ItemType Directory -ErrorAction Stop)
+        return $path
+    }
+    # Create a protected directory atomically on .NET Framework (Windows PS 5.1).
+    # Never extract elevated executable files into the ordinary user's writable temp.
+    $path = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) $name
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($sidText in @('S-1-5-18','S-1-5-32-544')) {
+        $sid = New-Object Security.Principal.SecurityIdentifier($sidText)
+        $rule = New-Object Security.AccessControl.FileSystemAccessRule(
+            $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+        $acl.AddAccessRule($rule)
+    }
+    [void][IO.Directory]::CreateDirectory($path, $acl)
+    return $path
+}
+
+function Invoke-VbCableSetupWork {
+    param([string]$Archive, [ValidateSet('Silent','Gui')][string]$Mode='Silent',
+          [switch]$VerifyPackageOnly)
+    $stage = $null; $code = 26
+    try {
+        if (-not $VerifyPackageOnly) {
+            if (-not (Test-VbCableAdministrator)) { throw 'Administrator rights required.' }
+            $decision = Get-VbCableSetupDecision -IncludeDriverStore
+            if ($decision -eq 'SkipToEndpointCheck') { return 0 }
+            if ($decision -ne 'OfferSetup') { return 2 }
+        }
+        $code = 20
+        $stage = New-VbCableStage -Elevated:(-not $VerifyPackageOnly)
+        $copy = Join-Path $stage 'VBCABLE_Driver_Pack46.zip'
+        Copy-Item -LiteralPath $Archive -Destination $copy -ErrorAction Stop
+        Assert-VbCableArchive -Path $copy
+        $code = 21
+        $extracted = Join-Path $stage 'package'
+        Expand-Archive -LiteralPath $copy -DestinationPath $extracted -ErrorAction Stop
+        $code = 22
+        Assert-VbCableExtractedPackage -Directory $extracted
+        if ($VerifyPackageOnly) { $code = 27 }
+        else {
+            # Recheck after package preparation; consent never overrides inventory.
+            $code = 26
+            $decision = Get-VbCableSetupDecision -IncludeDriverStore
+            if ($decision -eq 'SkipToEndpointCheck') { $code = 0 }
+            elseif ($decision -ne 'OfferSetup') { $code = 2 }
+            else {
+                $code = 23
+                $vendorCode = Invoke-VbCableVendorSetup -Directory $extracted -Mode $Mode
+                if ($vendorCode -eq 0) {
+                    $code = 24
+                    $present = Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory)
+                    $registered = Get-VbCableMediaAssessment -Inventory @(Get-VbCableMediaInventory -IncludeNonPresent)
+                    $store = Get-VbCablePackageAssessment -Inventory @(Get-VbCablePackageInventory)
+                    if (Test-VbCableFreshInstallation $present $registered $store) { $code = 25 }
+                }
+                else { Write-Verbose "Vendor exit code: $vendorCode" }
+            }
+        }
+    }
+    catch { Write-Verbose $_.Exception.Message }
+    finally {
+        if ($stage -and (Test-Path -LiteralPath $stage -PathType Container)) {
+            try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop }
+            catch { Write-Verbose $_.Exception.Message; $code += 1000 }
+        }
+    }
+    return $code
+}
+
+function Get-VbCableElevationArguments {
+    param([string]$ScriptPath, [ValidateSet('ru','en')][string]$Language,
+          [ValidateSet('Silent','Gui')][string]$Mode)
+    return ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Language {1} -Mode {2} -ElevatedWorker' -f $ScriptPath,$Language,$Mode)
+}
+
+function Write-VbCableStatus {
+    param([ValidateSet('OK','INFO','WARN','ERROR')][string]$Level, [string]$Message)
+    $colors = @{ OK='Green'; WARN='Yellow'; ERROR='Red' }
+    if ($colors.ContainsKey($Level)) { Write-Host "[$Level] $Message" -ForegroundColor $colors[$Level] }
+    else { Write-Host "[$Level] $Message" }
 }
