@@ -57,6 +57,9 @@ try {
     $installed=Join-Path $parent 'Portable arbitrary name'
     [void][IO.Directory]::CreateDirectory($installed)
     Copy-LocalPackageFiles $source $installed
+    $refused=$false
+    try { Assert-DedicatedInstallationDirectory ([IO.Path]::GetPathRoot($installed)) } catch { $refused=$true }
+    Assert-Equal 'drive root rejected as installation' $refused $true
     Initialize-LocalInstallation $installed ru
     Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'Portable arbitrary name')
     Assert-Equal 'marker installed' ([IO.File]::ReadAllText((Join-Path $installed '.hdmi-arc-install'))) 'HDMI-ARC-SURROUND-LOCAL-1'
@@ -87,6 +90,17 @@ try {
     try { Assert-LocalRemovalScope $installed } catch { $refused=$true }
     Assert-Equal 'unrecognized project file blocks removal' $refused $true
     Remove-Item -LiteralPath (Join-Path $installed 'personal.txt')
+    $external=Join-Path $base 'outside'
+    [void][IO.Directory]::CreateDirectory($external)
+    [IO.File]::WriteAllText((Join-Path $external 'keep.txt'),'keep')
+    $junction=Join-Path $installed 'src\outside-link'
+    [void](New-Item -ItemType Junction -Path $junction -Target $external -ErrorAction Stop)
+    try {
+        $refused=$false
+        try { Assert-LocalRemovalScope $installed } catch { $refused=$true }
+        Assert-Equal 'junction blocks removal' $refused $true
+        Assert-Equal 'external data unchanged' ([IO.File]::ReadAllText((Join-Path $external 'keep.txt'))) keep
+    } finally { [IO.Directory]::Delete($junction) }
     [IO.File]::WriteAllText((Join-Path $second.Directory 'unexpected.dll'),'fixture')
     $refused=$false
     try { [void](New-EncoderInstalledDirectory $archive $runtime 'config3') } catch { $refused=$true }

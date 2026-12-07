@@ -29,6 +29,15 @@ function Assert-PlainLocalDirectory {
     $item.FullName
 }
 
+function Assert-DedicatedInstallationDirectory {
+    param([string]$Root)
+    $path=Assert-PlainLocalDirectory $Root
+    if ($path.TrimEnd('\') -ieq [IO.Path]::GetPathRoot($path).TrimEnd('\')) {
+        throw 'The installation must be in a dedicated subdirectory, not the drive root.'
+    }
+    $path
+}
+
 function Copy-LocalPackageFiles {
     param([string]$Source,[string]$Destination)
     # Destination is a fresh staging directory; never merge with an existing installation.
@@ -63,7 +72,8 @@ function Copy-LocalPackageFiles {
 # The unpacked folder itself is the installation directory.
 function Initialize-LocalInstallation {
     param([string]$Root,[ValidateSet('ru','en')][string]$Language)
-    $Root=Assert-PlainLocalDirectory $Root
+    $Root=Assert-DedicatedInstallationDirectory $Root
+    $all=@(Get-PlainDirectoryItems $Root)
     Assert-LocalPackageArchives $Root
     $marker=Join-Path $Root '.hdmi-arc-install'
     if (Test-Path -LiteralPath $marker) { throw 'Already configured; use Configure.bat.' }
@@ -86,7 +96,7 @@ function Initialize-LocalInstallation {
         }
     }
     # Refuse foreign files rather than treating an arbitrary directory as ours.
-    foreach ($item in @(Get-ChildItem -LiteralPath $Root -Recurse -Force)) {
+    foreach ($item in $all) {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or
             $item.FullName.Substring($Root.Length+1) -notin $owned) {
             throw 'Extract the distribution ZIP into its own empty directory.'
@@ -155,9 +165,11 @@ function Get-LocalPhaseState {
 
 function Assert-LocalInstallation {
     param([string]$Root)
-    [void](Assert-PlainLocalDirectory $Root)
+    [void](Assert-DedicatedInstallationDirectory $Root)
     $marker=Join-Path $Root '.hdmi-arc-install'
-    if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or
+    if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { throw 'Not an installed project directory.' }
+    $item=Get-Item -LiteralPath $marker -Force -ErrorAction Stop
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         [IO.File]::ReadAllText($marker) -cne 'HDMI-ARC-SURROUND-LOCAL-1') { throw 'Not an installed project directory.' }
 }
 
@@ -166,6 +178,7 @@ function Assert-LocalInstallation {
 function Assert-LocalRemovalScope {
     param([string]$Root)
     Assert-LocalInstallation $Root
+    $all=@(Get-PlainDirectoryItems $Root)
     $manifest=Join-Path $Root '.installed-files'
     if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'Installation file list missing. Remove manually.' }
     $allowed=@([IO.File]::ReadAllLines($manifest))
@@ -179,10 +192,9 @@ function Assert-LocalRemovalScope {
             $archive=Join-Path $Root ('vendor\'+(Get-EncoderPackageSpec).Name)
             Assert-InstalledEncoderFiles $archive $target
             $allowed+='runtime\encoder'
-            $allowed+=@(Get-ChildItem -LiteralPath $target -Recurse -Force | ForEach-Object { $_.FullName.Substring($Root.Length+1) })
+            $allowed+=@($all | Where-Object { $_.FullName.StartsWith($target+'\',[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.FullName.Substring($Root.Length+1) })
         }
     }
-    $all=@(Get-ChildItem -LiteralPath $Root -Recurse -Force)
     foreach ($item in $all) {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point; remove manually.' }
         $relative=$item.FullName.Substring($Root.Length+1)

@@ -151,6 +151,21 @@ function New-EncoderInstalledDirectory {
 
 
 # Verify original files and reject unknown files before loading any DLL.
+# Inspect each child before descending. Do not rely on version-dependent
+# Get-ChildItem -Recurse behavior around junctions and symbolic links.
+function Get-PlainDirectoryItems {
+    param([string]$Directory)
+    $root=Get-Item -LiteralPath $Directory -Force -ErrorAction Stop
+    if (-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Invalid directory for inspection.'
+    }
+    foreach ($item in @(Get-ChildItem -LiteralPath $root.FullName -Force -ErrorAction Stop)) {
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point.' }
+        $item
+        if ($item.PSIsContainer) { Get-PlainDirectoryItems $item.FullName }
+    }
+}
+
 function Assert-InstalledEncoderFiles {
     param([string]$ArchivePath,[string]$Target)
     $item=Get-Item -LiteralPath $Target -ErrorAction Stop
@@ -161,8 +176,7 @@ function Assert-InstalledEncoderFiles {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip=[IO.Compression.ZipFile]::OpenRead($source)
     try {
-        $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
-        if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
+        $all=@(Get-PlainDirectoryItems $target)
         $expected=@()
         foreach ($entry in $zip.Entries) {
             if (-not $entry.Name) { continue }

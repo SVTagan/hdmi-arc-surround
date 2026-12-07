@@ -93,7 +93,8 @@ function Close-OwnedEncoder {
     }
     $script:confirmed=$false
     if (-not $script:keepLog -and (Test-Path -LiteralPath $script:log -PathType Leaf)) {
-        Remove-Item -LiteralPath $script:log -ErrorAction Stop
+        try { Remove-Item -LiteralPath $script:log -ErrorAction Stop }
+        catch { Show-TrayError $_.Exception.Message }
     }
 }
 function Stop-TrayEncoder {
@@ -156,6 +157,8 @@ function Start-TrayEncoder {
             [pscustomobject]@{Plan=(Get-EncoderLaunchPlan $Root $config);Logging=$config.runtime.logging}
         }).ToString()).AddArgument($root)
         $script:pending=$script:preflight.BeginInvoke()
+        # A previous observation failure may have stopped this timer.
+        if ($script:timer) { $script:timer.Start() }
         Update-TrayMenu
     } catch {
         if ($script:preflight) { $script:preflight.Dispose(); $script:preflight=$null }

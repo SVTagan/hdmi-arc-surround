@@ -70,3 +70,5 @@ try {
 $source=Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\tools\Start-Local.ps1') -Raw
 Assert-Equal 'no left click override' ($source -match 'Add_MouseClick') $false
 Assert-Equal 'no progress window' ($source -match 'Windows.Forms.ProgressBar|Windows.Forms.Form\b') $false
+
+Assert-Equal 'preflight restarts observation timer' ($source -match 'if \(\$script:timer\) \{ \$script:timer.Start\(\) \}') $true
