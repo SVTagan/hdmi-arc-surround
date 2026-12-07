@@ -29,3 +29,7 @@ jobs:
       - name: Test safe audio endpoint selection
         shell: powershell
         run: .\tests\Test-EndpointSelection.ps1
+
+      - name: Test capture format safeguards
+        shell: powershell
+        run: .\tests\Test-AudioFormatAssessment.ps1

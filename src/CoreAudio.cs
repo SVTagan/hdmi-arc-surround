@@ -102,6 +102,7 @@ namespace HdmiArcSurround
         public int? MixRate { get; set; }
         public int? MixBits { get; set; }
         public string MixHResult { get; set; }
+        public DeviceWaveFormat MixFormat { get; set; }
         public string ActivationHResult { get; set; }
         public DeviceWaveFormat DeviceFormat { get; set; }
         public string DeviceFormatStatus { get; set; }
@@ -307,6 +308,14 @@ namespace HdmiArcSurround
                         result.MixChannels = (ushort)Marshal.ReadInt16(format, 2);
                         result.MixRate = Marshal.ReadInt32(format, 4);
                         result.MixBits = (ushort)Marshal.ReadInt16(format, 14);
+                        int extra = (ushort)Marshal.ReadInt16(format, 16);
+                        if (extra <= 4078)
+                        {
+                            byte[] bytes = new byte[18 + extra];
+                            Marshal.Copy(format, bytes, 0, bytes.Length);
+                            try { result.MixFormat = ParseDeviceFormat(bytes); }
+                            catch (ArgumentException) { }
+                        }
                     }
                 }
                 finally { if (format != IntPtr.Zero) Marshal.FreeCoTaskMem(format); }
