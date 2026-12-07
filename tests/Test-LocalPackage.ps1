@@ -23,3 +23,57 @@ foreach ($name in @('Install-Local.ps1','Configure-Local.ps1','Build-LocalPackag
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot "..\tools\$name"),[ref]$tokens,[ref]$errors)
     Assert-Equal "$name syntax" @($errors).Count 0
 }
+
+
+Assert-Equal 'overflow marker unknown' (Get-LocalResumeState '9999999999999999999' '300') Unknown
+
+# Exercise real filesystem operations with a tiny synthetic archive.
+# Only archive identity checks are mocked; no binaries are executed.
+. (Join-Path $PSScriptRoot '..\src\Encoder.ps1')
+function Assert-VbCableArchive([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Missing test archive.' }
+}
+function Test-EncoderArchive([string]$Path) {
+    (Get-Item -LiteralPath $Path -ErrorAction Stop).FullName
+}
+$base=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-test-'+[Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($base)
+try {
+    $source=Join-Path $base 'source'
+    $parent=Join-Path $base ('target space '+[char]0x0416)
+    $fixture=Join-Path $base 'fixture'
+    foreach ($folder in @($source,$parent,$fixture)) { [void][IO.Directory]::CreateDirectory($folder) }
+    foreach ($name in (Get-LocalPackageFiles)) {
+        if ($name -in @('src','locales','tools','vendor')) { [void][IO.Directory]::CreateDirectory((Join-Path $source $name)) }
+        else { [IO.File]::WriteAllText((Join-Path $source $name),'fixture') }
+    }
+    [IO.File]::WriteAllText((Join-Path $source 'src\fixture.ps1'),'fixture')
+    [IO.File]::WriteAllText((Join-Path $source 'vendor\VBCABLE_Driver_Pack46.zip'),'fixture')
+    foreach ($name in @('engine.exe','LICENSE','NOTICE.md','virtual-ac3-encoder.conf','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll','avfilter-11.dll','swscale-9.dll','avdevice-62.dll')) {
+        [IO.File]::WriteAllText((Join-Path $fixture $name),$name)
+    }
+    $archive=Join-Path $source ('vendor\'+(Get-EncoderPackageSpec).Name)
+    Compress-Archive -Path (Join-Path $fixture '*') -DestinationPath $archive
+    $installed=New-LocalInstallation $source $parent
+    Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'HDMI ARC Surround')
+    Assert-Equal 'marker installed' ([IO.File]::ReadAllText((Join-Path $installed '.hdmi-arc-install'))) 'HDMI-ARC-SURROUND-LOCAL-1'
+    Assert-Equal 'script copied' (Test-Path -LiteralPath (Join-Path $installed 'src\fixture.ps1')) $true
+    $refused=$false
+    try { [void](New-LocalInstallation $source $parent) } catch { $refused=$true }
+    Assert-Equal 'existing installation refused' $refused $true
+    $runtime=Join-Path $installed 'runtime'
+    $first=New-EncoderInstalledDirectory $archive $runtime 'config1'
+    Assert-Equal 'complete upstream file retained' (Test-Path -LiteralPath (Join-Path $first.Directory 'avdevice-62.dll')) $true
+    Assert-Equal 'first config' ([IO.File]::ReadAllText($first.Config)) 'config1'
+    $second=New-EncoderInstalledDirectory $archive $runtime 'config2'
+    Assert-Equal 'same persistent encoder directory' $second.Directory $first.Directory
+    Assert-Equal 'reconfigure updates only config' ([IO.File]::ReadAllText($second.Config)) 'config2'
+    [IO.File]::WriteAllText((Join-Path $second.Directory 'unexpected.dll'),'fixture')
+    $refused=$false
+    try { [void](New-EncoderInstalledDirectory $archive $runtime 'config3') } catch { $refused=$true }
+    Assert-Equal 'unexpected runtime file blocks reuse' $refused $true
+    Assert-Equal 'existing config unchanged after refusal' ([IO.File]::ReadAllText($second.Config)) 'config2'
+}
+finally {
+    Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction Stop
+}

@@ -118,6 +118,14 @@ function New-EncoderInstalledDirectory {
     param([string]$ArchivePath,[string]$RuntimeRoot,[string]$ConfigText)
     $root=[IO.Directory]::CreateDirectory($RuntimeRoot).FullName
     $target=Join-Path $root 'encoder'
+    foreach ($path in @($root,$target)) {
+        if (Test-Path -LiteralPath $path) {
+            $item=Get-Item -LiteralPath $path
+            if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Invalid encoder runtime directory.'
+            }
+        }
+    }
     if (Test-Path -LiteralPath $target) {
         # The installed copy can be reused only when every original entry
         # matches its verified archive and no unrecognized file is present.
@@ -125,6 +133,8 @@ function New-EncoderInstalledDirectory {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $zip=[IO.Compression.ZipFile]::OpenRead($source)
         try {
+            $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
+            if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
             $expected=@()
             foreach ($entry in $zip.Entries) {
                 if (-not $entry.Name) { continue }
@@ -141,8 +151,6 @@ function New-EncoderInstalledDirectory {
                 finally { $stream.Dispose() }
                 if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "Installed encoder file changed: $relative" }
             }
-            $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
-            if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
             foreach ($file in @($all | Where-Object { -not $_.PSIsContainer })) {
                 $rel=$file.FullName.Substring($target.Length+1)
                 if ($rel -notin $expected -and $rel -ne 'hdmi-arc-surround.conf') { throw "Unexpected encoder file: $rel" }
@@ -153,7 +161,11 @@ function New-EncoderInstalledDirectory {
         $tmp=Join-Path $target ('.config-'+[Guid]::NewGuid().ToString('N'))
         try {
             [IO.File]::WriteAllText($tmp,$ConfigText,[Text.Encoding]::ASCII)
-            if (Test-Path -LiteralPath $config) { [IO.File]::Replace($tmp,$config,$null) }
+            if (Test-Path -LiteralPath $config) {
+                $backup=Join-Path $target ('.backup-'+[Guid]::NewGuid().ToString('N'))
+                [IO.File]::Replace($tmp,$config,$backup)
+                Remove-Item -LiteralPath $backup -ErrorAction Stop
+            }
             else { [IO.File]::Move($tmp,$config) }
         }
         finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }

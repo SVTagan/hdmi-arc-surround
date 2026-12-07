@@ -91,7 +91,9 @@ function Get-LocalResumeState {
     if (-not $PendingBoot) { return 'Continue' }
     if ($PendingBoot -notmatch '^[0-9]{1,19}$' -or $CurrentBoot -notmatch '^[0-9]{1,19}$') { return 'Unknown' }
     if ($PendingBoot -eq $CurrentBoot) { return 'RestartRequired' }
-    if ([long]$CurrentBoot -le [long]$PendingBoot) { return 'Unknown' }
+    $old=0L; $new=0L
+    if (-not [long]::TryParse($PendingBoot,[ref]$old) -or
+        -not [long]::TryParse($CurrentBoot,[ref]$new) -or $new -le $old) { return 'Unknown' }
     'Continue'
 }
 
