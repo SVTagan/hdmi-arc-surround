@@ -53,3 +53,7 @@ jobs:
       - name: Test encoder configuration safeguards
         shell: powershell
         run: .\tests\Test-Encoder.ps1
+
+      - name: Test local installer orchestration
+        shell: powershell
+        run: .\tests\Test-LocalPackage.ps1

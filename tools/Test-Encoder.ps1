@@ -2,7 +2,7 @@
 # Copyright (C) 2026 SVTagan
 # Controlled finite foreground playback trial; not a runtime supervisor.
 [CmdletBinding()]
-param([string]$ArchivePath,[ValidateRange(10,120)][int]$DurationSeconds=60,
+param([string]$ArchivePath,[switch]$Installed,[ValidateRange(10,120)][int]$DurationSeconds=60,
       [ValidateSet('auto','ru','en')][string]$Language='auto')
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '..\src\VbCable.ps1')
@@ -38,7 +38,12 @@ try {
     Write-VbCableStatus INFO (Get-EncoderSignalPath $pair $output $msg.EncoderSignalPath)
     Write-VbCableStatus INFO ($msg.EncoderTrialNotice -f $DurationSeconds)
     if ((Read-Host $msg.EncoderTrialConsent) -ne 'y') { exit 3 }
-    $trial=New-EncoderTrialDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config
+    if ($Installed) {
+        $trial=New-EncoderInstalledDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config
+    }
+    else {
+        $trial=New-EncoderTrialDirectory -ArchivePath $archive -RuntimeRoot (Join-Path $PSScriptRoot '..\runtime') -ConfigText $config
+    }
     Write-Host ('[INFO] '+$trial.Config)
     $fresh=Get-VbConfigurationSnapshot
     if (-not (Test-VbSameConfigurationIdentity $pair $fresh) -or

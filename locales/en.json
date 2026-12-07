@@ -63,5 +63,16 @@
   "EncoderChanged": "Endpoint or state changed. Trial cancelled.",
   "EncoderCompleted": "The encoder started and completed the trial. Confirm all speakers audibly.",
   "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry.",
-  "EncoderSignalPath": "Audio path: {0} (playback) -> {1} (capture) -> AC3 Encoder -> {2} (AC3 output)."
+  "EncoderSignalPath": "Audio path: {0} (playback) -> {1} (capture) -> AC3 Encoder -> {2} (AC3 output).",
+  "LocalNotAdmin": "Run setup as a regular user. Elevation is requested only for the driver.",
+  "LocalParent": "Enter an existing local directory (e.g. D:\\); HDMI ARC Surround will be created inside it",
+  "LocalDestination": "Installation folder: {0}",
+  "LocalConsent": "Create the folder and start setup? [y/N]",
+  "LocalNotInstalled": "Run Install.bat from the extracted package.",
+  "LocalRestart": "Restart Windows, then open Configure.bat in the installation folder.",
+  "LocalTv": "Turn on the TV and receiver, and activate HDMI.",
+  "LocalTvReady": "Devices connected? [y/N]",
+  "LocalSpeakersOK": "Did all six speakers work correctly? [y/N]",
+  "LocalUnverified": "All speakers have not been verified. Settings are retained; rerun Configure.bat to recheck.",
+  "LocalComplete": "5.1 configuration and playback trial completed. Avoid renaming the selected audio devices; repeat setup after changes. Select regular CABLE Input for games and apps."
 }

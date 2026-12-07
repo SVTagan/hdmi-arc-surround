@@ -109,3 +109,59 @@ function Get-EncoderSignalPath {
     param($Pair,$Output,[string]$Template)
     $Template -f $Pair.Render.Name,$Pair.Capture.Name,$Output.Name
 }
+
+
+# Installed encoder is extracted once, preserving the complete original archive.
+# Reconfiguration verifies the existing original files and replaces only the
+# generated config after explicit trial consent.
+function New-EncoderInstalledDirectory {
+    param([string]$ArchivePath,[string]$RuntimeRoot,[string]$ConfigText)
+    $root=[IO.Directory]::CreateDirectory($RuntimeRoot).FullName
+    $target=Join-Path $root 'encoder'
+    if (Test-Path -LiteralPath $target) {
+        # The installed copy can be reused only when every original entry
+        # matches its verified archive and no unrecognized file is present.
+        $source=Test-EncoderArchive $ArchivePath
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip=[IO.Compression.ZipFile]::OpenRead($source)
+        try {
+            $expected=@()
+            foreach ($entry in $zip.Entries) {
+                if (-not $entry.Name) { continue }
+                $relative=$entry.FullName.Replace('/','\')
+                $expected+=$relative
+                $file=Join-Path $target $relative
+                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing installed encoder file: $relative" }
+                $item=Get-Item -LiteralPath $file
+                if ($item.Length -ne $entry.Length -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "Installed encoder file changed: $relative"
+                }
+                $stream=$entry.Open()
+                try { $hash=(Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+                finally { $stream.Dispose() }
+                if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hash) { throw "Installed encoder file changed: $relative" }
+            }
+            $all=@(Get-ChildItem -LiteralPath $target -Recurse -Force)
+            if (@($all | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Unexpected encoder reparse point.' }
+            foreach ($file in @($all | Where-Object { -not $_.PSIsContainer })) {
+                $rel=$file.FullName.Substring($target.Length+1)
+                if ($rel -notin $expected -and $rel -ne 'hdmi-arc-surround.conf') { throw "Unexpected encoder file: $rel" }
+            }
+        }
+        finally { $zip.Dispose() }
+        $config=Join-Path $target 'hdmi-arc-surround.conf'
+        $tmp=Join-Path $target ('.config-'+[Guid]::NewGuid().ToString('N'))
+        try {
+            [IO.File]::WriteAllText($tmp,$ConfigText,[Text.Encoding]::ASCII)
+            if (Test-Path -LiteralPath $config) { [IO.File]::Replace($tmp,$config,$null) }
+            else { [IO.File]::Move($tmp,$config) }
+        }
+        finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }
+    }
+    else {
+        $trial=New-EncoderTrialDirectory $ArchivePath $root $ConfigText
+        [IO.Directory]::Move($trial.Directory,$target)
+        Remove-Item -LiteralPath (Split-Path -Parent $trial.Directory) -ErrorAction Stop
+    }
+    [pscustomobject]@{Directory=$target;Exe=(Join-Path $target 'engine.exe');Config=(Join-Path $target 'hdmi-arc-surround.conf')}
+}
