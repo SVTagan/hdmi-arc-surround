@@ -1,0 +1,13 @@
+# HDMI ARC Surround
+
+I wanted to play PC games with real 5.1 surround sound while keeping the PC connected directly to the TV for video. My AV receiver supports HDMI ARC, but Windows exposes only stereo PCM through the TV.
+
+Using VB-CABLE and [Virtual AC3 Encoder](https://github.com/strepto42/virtual-ac3-encoder), I was able to send six-channel audio as Dolby Digital through the TV to the receiver, without changing the HDMI connections.
+
+This project aims to simplify installation and configuration of that setup on Windows 11 x64, with Windows 10 22H2 x64 compatibility as a target.
+
+**Status:** in development. The manual setup has been tested on one physical system; an installer is not available yet. Compatibility depends on the HDMI/ARC audio path.
+
+[🇷🇺 Русский](README.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+The project's own code is licensed under GPL-3.0-only. Third-party components retain their respective licenses.
