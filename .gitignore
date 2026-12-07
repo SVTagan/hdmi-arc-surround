@@ -1,2 +1,5 @@
 # Original third-party binaries are never committed.
 /vendor/
+
+# Local extracted encoder trials and configuration.
+/runtime/

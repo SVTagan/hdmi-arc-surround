@@ -56,5 +56,11 @@
   "CaptureDenied": "Capture access denied. Microphone permissions or Windows policy may be responsible. Check device, app and desktop app access; a permission may affect other applications. Do not bypass administrator restrictions.",
   "CaptureOpenPrivacy": "Open Windows microphone privacy settings? [y/N]",
   "CaptureProbeOK": "Capture initialization in this PowerShell process succeeded. engine.exe access and actual playback still need verification.",
-  "CaptureProbeUnknown": "Unable to confirm capture initialization. Check the error code, endpoint state and apps using VB-CABLE."
+  "CaptureProbeUnknown": "Unable to confirm capture initialization. Check the error code, endpoint state and apps using VB-CABLE.",
+  "EncoderAlreadyRunning": "An engine.exe process is running. Stop it yourself before the trial.",
+  "EncoderTrialNotice": "The encoder will run for {0} seconds with the selected endpoints. Close apps holding HDMI exclusively. Test speakers in mmsys.cpl. The default audio endpoint is unchanged. A separate runtime folder with the original package and configuration will be created.",
+  "EncoderTrialConsent": "Start the playback trial? [y/N]",
+  "EncoderChanged": "Endpoint or state changed. Trial cancelled.",
+  "EncoderCompleted": "The encoder started and completed the trial. Confirm all speakers audibly.",
+  "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry."
 }

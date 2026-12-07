@@ -49,3 +49,7 @@ jobs:
       - name: Test capture access classification
         shell: powershell
         run: .\tests\Test-CaptureAccess.ps1
+
+      - name: Test encoder configuration safeguards
+        shell: powershell
+        run: .\tests\Test-Encoder.ps1
