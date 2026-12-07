@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 SVTagan
+// Read-only MMDevice/WASAPI interop. No Initialize, Start, or settings writes.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace HdmiArcSurround
+{
+    [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceEnumerator
+    {
+        [PreserveSig] int EnumAudioEndpoints(int flow, uint mask, out IMMDeviceCollection devices);
+    }
+
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDeviceCollection
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int Item(uint index, out IMMDevice device);
+    }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IMMDevice
+    {
+        [PreserveSig] int Activate(ref Guid iid, uint clsCtx, IntPtr parameters,
+            [MarshalAs(UnmanagedType.IUnknown)] out object instance);
+        [PreserveSig] int OpenPropertyStore(uint access, out IntPtr properties);
+        [PreserveSig] int GetId(out IntPtr id);
+        [PreserveSig] int GetState(out uint state);
+    }
+
+    [ComImport, Guid("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"),
+     InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IAudioClient
+    {
+        // Slots preceding IsFormatSupported/GetMixFormat, intentionally never called.
+        [PreserveSig] int Initialize(int mode, uint flags, long duration, long periodicity,
+            IntPtr format, IntPtr session);
+        [PreserveSig] int GetBufferSize(out uint frames);
+        [PreserveSig] int GetStreamLatency(out long latency);
+        [PreserveSig] int GetCurrentPadding(out uint frames);
+        [PreserveSig] int IsFormatSupported(int mode, IntPtr format, IntPtr closest);
+        [PreserveSig] int GetMixFormat(out IntPtr format);
+    }
+
+    public sealed class ProbeResult
+    {
+        public string State { get; set; }
+        public string ExtendedHResult { get; set; }
+        public string PlainHResult { get; set; }
+    }
+
+    public sealed class AudioEndpoint
+    {
+        public string Id { get; set; }
+        public string Flow { get; set; }
+        public uint State { get; set; }
+        public int? MixChannels { get; set; }
+        public int? MixRate { get; set; }
+        public int? MixBits { get; set; }
+        public string MixHResult { get; set; }
+        public string ActivationHResult { get; set; }
+        public ProbeResult Ac3At48k { get; set; }
+        public ProbeResult Ac3At44k { get; set; }
+    }
+
+    public static class CoreAudio
+    {
+        private static readonly Guid EnumeratorClass = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
+        private static readonly Guid DolbyDigital = new Guid("00000092-0000-0010-8000-00AA00389B71");
+        private const int Unsupported = unchecked((int)0x88890008);
+
+        private static string Hex(int hr) { return "0x" + unchecked((uint)hr).ToString("X8"); }
+        private static void Check(int hr) { if (hr < 0) Marshal.ThrowExceptionForHR(hr); }
+        private static void Release(object obj)
+        {
+            if (obj != null && Marshal.IsComObject(obj)) Marshal.ReleaseComObject(obj);
+        }
+
+        // Match pinned engine 0.1.5: 2-channel 16-bit carrier, 5.1 mask,
+        // extended 52-byte format first, then plain 40-byte format.
+        // Explicit little-endian fields avoid CLR structure padding.
+        public static byte[] BuildAc3Format(int rate, bool extended)
+        {
+            if (rate != 48000 && rate != 44100) throw new ArgumentOutOfRangeException("rate");
+            byte[] data = new byte[extended ? 52 : 40];
+            Put16(data, 0, 0xfffe); Put16(data, 2, 2);
+            Put32(data, 4, rate); Put32(data, 8, rate * 4);
+            Put16(data, 12, 4); Put16(data, 14, 16);
+            Put16(data, 16, extended ? 34 : 22);
+            Put16(data, 18, 16); Put32(data, 20, 0x3f);
+            Buffer.BlockCopy(DolbyDigital.ToByteArray(), 0, data, 24, 16);
+            if (extended) { Put32(data, 40, rate); Put32(data, 44, 6); }
+            return data;
+        }
+
+        private static void Put16(byte[] b, int offset, int v)
+        {
+            b[offset] = (byte)v; b[offset + 1] = (byte)(v >> 8);
+        }
+        private static void Put32(byte[] b, int offset, int v)
+        {
+            for (int i = 0; i < 4; i++) b[offset + i] = (byte)(v >> (8 * i));
+        }
+
+        public static string ClassifyProbe(int extended, int? plain)
+        {
+            if (extended == 0 || plain == 0) return "Supported";
+            if (extended == Unsupported && plain == Unsupported) return "Unsupported";
+            return "Unknown";
+        }
+
+        private static int Query(IAudioClient client, int rate, bool extended)
+        {
+            byte[] data = BuildAc3Format(rate, extended);
+            IntPtr ptr = Marshal.AllocCoTaskMem(data.Length);
+            try
+            {
+                Marshal.Copy(data, 0, ptr, data.Length);
+                return client.IsFormatSupported(1, ptr, IntPtr.Zero);
+            }
+            finally { Marshal.FreeCoTaskMem(ptr); }
+        }
+
+        private static ProbeResult Probe(IAudioClient client, int rate)
+        {
+            int extended = Query(client, rate, true);
+            int? plain = extended == 0 ? (int?)null : Query(client, rate, false);
+            return new ProbeResult { State = ClassifyProbe(extended, plain),
+                ExtendedHResult = Hex(extended), PlainHResult = plain.HasValue ? Hex(plain.Value) : null };
+        }
+
+        private static AudioEndpoint Describe(IMMDevice device, int flow)
+        {
+            IntPtr id = IntPtr.Zero;
+            var result = new AudioEndpoint { Flow = flow == 0 ? "Render" : "Capture" };
+            try
+            {
+                Check(device.GetId(out id));
+                result.Id = Marshal.PtrToStringUni(id);
+                if (String.IsNullOrEmpty(result.Id)) throw new InvalidOperationException("Empty endpoint ID.");
+            }
+            finally { if (id != IntPtr.Zero) Marshal.FreeCoTaskMem(id); }
+            uint state;
+            Check(device.GetState(out state));
+            result.State = state;
+            object instance = null;
+            try
+            {
+                Guid iid = typeof(IAudioClient).GUID;
+                int hr = device.Activate(ref iid, 23, IntPtr.Zero, out instance);
+                result.ActivationHResult = Hex(hr);
+                if (hr != 0 || instance == null)
+                {
+                    if (flow == 0)
+                    {
+                        result.Ac3At48k = new ProbeResult { State = "Unknown" };
+                        result.Ac3At44k = new ProbeResult { State = "Unknown" };
+                    }
+                    return result;
+                }
+                var client = (IAudioClient)instance;
+                IntPtr format = IntPtr.Zero;
+                try
+                {
+                    hr = client.GetMixFormat(out format);
+                    result.MixHResult = Hex(hr);
+                    if (hr == 0 && format != IntPtr.Zero)
+                    {
+                        result.MixChannels = (ushort)Marshal.ReadInt16(format, 2);
+                        result.MixRate = Marshal.ReadInt32(format, 4);
+                        result.MixBits = (ushort)Marshal.ReadInt16(format, 14);
+                    }
+                }
+                finally { if (format != IntPtr.Zero) Marshal.FreeCoTaskMem(format); }
+                if (flow == 0)
+                {
+                    result.Ac3At48k = Probe(client, 48000);
+                    result.Ac3At44k = Probe(client, 44100);
+                }
+                return result;
+            }
+            finally { Release(instance); }
+        }
+
+        public static AudioEndpoint[] Enumerate()
+        {
+            var result = new List<AudioEndpoint>();
+            var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(EnumeratorClass, true));
+            try
+            {
+                for (int flow = 0; flow < 2; flow++)
+                {
+                    IMMDeviceCollection devices = null;
+                    try
+                    {
+                        Check(enumerator.EnumAudioEndpoints(flow, 1, out devices)); // DEVICE_STATE_ACTIVE
+                        uint count;
+                        Check(devices.GetCount(out count));
+                        for (uint i = 0; i < count; i++)
+                        {
+                            IMMDevice device = null;
+                            try
+                            {
+                                Check(devices.Item(i, out device));
+                                result.Add(Describe(device, flow));
+                            }
+                            finally { Release(device); }
+                        }
+                    }
+                    finally { Release(devices); }
+                }
+            }
+            finally { Release(enumerator); }
+            return result.ToArray();
+        }
+    }
+}

@@ -21,3 +21,7 @@ jobs:
       - name: Test setup safeguards
         shell: powershell
         run: .\tests\Test-VbCableSetup.ps1
+
+      - name: Test read-only audio endpoint diagnostics
+        shell: powershell
+        run: .\tests\Test-AudioEndpoints.ps1
