@@ -33,3 +33,7 @@ jobs:
       - name: Test capture format safeguards
         shell: powershell
         run: .\tests\Test-AudioFormatAssessment.ps1
+
+      - name: Test render format safeguards
+        shell: powershell
+        run: .\tests\Test-RenderFormat.ps1

@@ -49,3 +49,24 @@ function Get-CaptureWriteBaseline {
     # The caller also checks exact bytes against our fixed reference builders.
     [pscustomobject]@{Device=$Endpoint.DeviceFormat.RawBase64;Mix=$m.RawBase64;MixMask=$m.ChannelMask}
 }
+
+
+# Limit the render experiment to a reproducible stereo configuration.
+function Get-RenderWriteBaseline {
+    param($Endpoint)
+    if ((Get-VbFormatState $Endpoint Render) -ne 'NeedsManual') { return }
+    $f=$Endpoint.DeviceFormat; $m=$Endpoint.MixFormat
+    if ($f.Tag -ne 65534 -or $f.SubFormat -ne '00000001-0000-0010-8000-00aa00389b71' -or
+        $f.Channels -ne 2 -or $f.Rate -ne 48000 -or $f.ContainerBits -ne 24 -or
+        $f.ValidBits -ne 24 -or $f.ChannelMask -ne 3 -or
+        $Endpoint.MixChannels -ne 2 -or $Endpoint.MixRate -ne 48000 -or $Endpoint.MixBits -ne 32) { return }
+    if ($Endpoint.PhysicalSpeakersStatus -ne 'Missing' -and
+        -not ($Endpoint.PhysicalSpeakersStatus -eq 'Read' -and $Endpoint.PhysicalSpeakers -eq 3)) { return }
+    if (-not $m -or $m.Tag -ne 65534 -or $m.SubFormat -ne '00000003-0000-0010-8000-00aa00389b71' -or
+        $m.Channels -ne 2 -or $m.Rate -ne 48000 -or $m.ContainerBits -ne 32 -or
+        $m.ValidBits -ne 32 -or $m.ChannelMask -ne 3) { return }
+    [pscustomobject]@{
+        Device=$f.RawBase64; Mix=$m.RawBase64
+        PhysicalStatus=$Endpoint.PhysicalSpeakersStatus; Physical=$Endpoint.PhysicalSpeakers
+    }
+}

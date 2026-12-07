@@ -26,6 +26,18 @@ namespace HdmiArcSurround
                 (channels == 6 && mask != 0) ||
                 (channels == 2 && mask != 0 && mask != 3))
                 throw new ArgumentException("Unsupported capture format.");
+            return BuildPcmFormat(channels, mix, mask);
+        }
+
+        public static byte[] BuildRenderFormat(int channels, bool mix)
+        {
+            if (channels != 2 && channels != 6)
+                throw new ArgumentException("Unsupported render format.");
+            return BuildPcmFormat(channels, mix, channels == 6 ? 63u : 3u);
+        }
+
+        private static byte[] BuildPcmFormat(int channels, bool mix, uint mask)
+        {
             int bits = mix ? 32 : 24;
             int align = channels * (bits / 8);
             byte[] data = new byte[40];
@@ -56,6 +68,20 @@ namespace HdmiArcSurround
                 throw new ArgumentException("Expected a capture endpoint on x64.");
             byte[] device = BuildFormat(channels, false, deviceMask);
             byte[] mix = BuildFormat(channels, true, mixMask);
+            return SetFormat(captureId, device, mix);
+        }
+
+        // Experimental render format only; does not directly set speaker properties.
+        public static string SetRender(string renderId)
+        {
+            if (IntPtr.Size != 8 || String.IsNullOrEmpty(renderId) ||
+                !renderId.StartsWith("{0.0.0.00000000}.", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Expected a render endpoint on x64.");
+            return SetFormat(renderId, BuildRenderFormat(6, false), BuildRenderFormat(6, true));
+        }
+
+        private static string SetFormat(string endpointId, byte[] device, byte[] mix)
+        {
             object obj = null;
             IntPtr devicePtr = IntPtr.Zero, mixPtr = IntPtr.Zero;
             try
@@ -66,7 +92,7 @@ namespace HdmiArcSurround
                 Marshal.Copy(mix, 0, mixPtr, mix.Length);
                 obj = Activator.CreateInstance(Type.GetTypeFromCLSID(
                     new Guid("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9"), true));
-                int hr = ((IFormatPolicy)obj).SetDeviceFormat(captureId, devicePtr, mixPtr);
+                int hr = ((IFormatPolicy)obj).SetDeviceFormat(endpointId, devicePtr, mixPtr);
                 return "0x" + unchecked((uint)hr).ToString("X8");
             }
             finally
