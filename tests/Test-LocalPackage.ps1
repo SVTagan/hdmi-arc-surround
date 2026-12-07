@@ -180,8 +180,8 @@ foreach ($doc in @('README.md','README.en.md','docs\USER-GUIDE.ru.md','docs\USER
         $target=if ($parts[0]) {Join-Path (Split-Path -Parent $file) $parts[0]} else {$file}
         Assert-Equal "$doc local link $url" ([IO.File]::Exists($target)) $true
         if ($parts.Length -eq 2 -and $parts[1]) {
-            $headings=@([regex]::Matches([IO.File]::ReadAllText($target),'(?m)^#{1,6}\s+(.+)$') | ForEach-Object {
-                ($_.Groups[1].Value.ToLowerInvariant() -replace '[^\p{L}\p{N}\s_-]','') -replace '\s','-'
+            $headings=@([regex]::Matches([IO.File]::ReadAllText($target),'(?m)^#{1,6}[ \t]+([^\r\n]+)') | ForEach-Object {
+                ($_.Groups[1].Value.Trim().ToLowerInvariant() -replace '[^\p{L}\p{N}\s_-]','') -replace '\s','-'
             })
             Assert-Equal "$doc anchor $url" ($parts[1] -in $headings) $true
         }
