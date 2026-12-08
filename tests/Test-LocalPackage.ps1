@@ -206,43 +206,7 @@ finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 
 # Verify every declared source and tool actually exists in the checkout.
 $checkout=Split-Path -Parent $PSScriptRoot
-Assert-Equal 'version format' ([IO.File]::ReadAllText((Join-Path $checkout 'VERSION')).Trim() -match '^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)
-foreach ($folder in @('src','locales','tools','docs','assets')) {
-    foreach ($name in (Get-LocalPackageChildFiles $folder)) {
-        # Test fixture above overrides Test-Path only in the setup test process,
-        # not in this script.
-        Assert-Equal "distribution $folder/$name exists" ([IO.File]::Exists((Join-Path $checkout "$folder\$name"))) $true
-    }
-}
-
-
-# Verify local Markdown links and image sources, including section anchors.
-foreach ($doc in @('README.md','README.en.md','docs\USER-GUIDE.ru.md','docs\USER-GUIDE.en.md')) {
-    $file=Join-Path $checkout $doc
-    $body=[IO.File]::ReadAllText($file)
-    $links=@([regex]::Matches($body,'\]\(([^)\s]+)\)|\bsrc="([^"]+)"'))
-    foreach ($match in $links) {
-        $url=if ($match.Groups[1].Success) {$match.Groups[1].Value} else {$match.Groups[2].Value}
-        if ($url -match '^[a-zA-Z][a-zA-Z0-9+.-]*:') { continue }
-        $parts=$url.Split('#',2)
-        $target=if ($parts[0]) {Join-Path (Split-Path -Parent $file) $parts[0]} else {$file}
-        Assert-Equal "$doc local link $url" ([IO.File]::Exists($target)) $true
-        if ($parts.Length -eq 2 -and $parts[1]) {
-            $headings=@([regex]::Matches([IO.File]::ReadAllText($target),'(?m)^#{1,6}[ \t]+([^\r\n]+)') | ForEach-Object {
-                ($_.Groups[1].Value.Trim().ToLowerInvariant() -replace '[^\p{L}\p{N}\s_-]','') -replace '\s','-'
-            })
-            Assert-Equal "$doc anchor $url" ($parts[1] -in $headings) $true
-        }
-    }
-}
-
-# Validate the actual SVG XML, not the package fixture text.
-foreach ($name in @('tray-menu.ru.svg','encoder-states.ru.svg','signal-path.ru.svg','tray-menu.en.svg','encoder-states.en.svg','signal-path.en.svg')) {
-    [xml]$image=[IO.File]::ReadAllText((Join-Path $checkout ('assets\'+$name)))
-    Assert-Equal "$name SVG root" $image.DocumentElement.LocalName svg
-    Assert-Equal "$name SVG namespace" $image.DocumentElement.NamespaceURI 'http://www.w3.org/2000/svg'
-}
-) $true
+Assert-Equal 'version format' ([IO.File]::ReadAllText((Join-Path $checkout 'VERSION')).Trim() -match '^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') $true
 foreach ($folder in @('src','locales','tools','docs','assets')) {
     foreach ($name in (Get-LocalPackageChildFiles $folder)) {
         # Test fixture above overrides Test-Path only in the setup test process,
