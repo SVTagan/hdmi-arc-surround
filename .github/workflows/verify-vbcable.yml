@@ -1,6 +1,7 @@
 name: Verify official VB-CABLE package
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     branches: [main]
     paths:

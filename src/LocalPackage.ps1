@@ -3,7 +3,7 @@
 # Local and public package preparation. Does not publish or download third-party files.
 
 function Get-LocalPackageFiles {
-    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md',
+    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md','CHANGELOG.md','VERSION',
       'src','locales','tools','vendor','docs','assets')
 }
 
