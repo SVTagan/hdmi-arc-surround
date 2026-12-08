@@ -2,13 +2,15 @@
 
 [<img src="assets/flag-ru.svg" width="24" height="16" alt=""> Русский](README.md)
 
-Multichannel 5.1 audio from a Windows PC to an AV receiver through a television with HDMI ARC.
+Discrete multichannel 5.1 audio from a Windows PC to an AV receiver through a television with HDMI ARC.
+
+[Download application](https://github.com/SVTagan/hdmi-arc-surround/releases) · [User guide](docs/USER-GUIDE.en.md)
 
 ## Purpose
 
 When a PC is connected directly to a television via HDMI, Windows may identify the television as a stereo PCM device even if the connected AV receiver supports multichannel audio.
 
-HDMI ARC Surround addresses this limitation by capturing multichannel PCM audio, encoding it to Dolby Digital (AC3) in real time, and transmitting it over HDMI.
+HDMI ARC Surround addresses this limitation by capturing multichannel PCM audio, encoding it to AC3 (Dolby Digital) in real time using a third-party encoder, and transmitting it over HDMI.
 
 No changes to the video connection topology are required.
 
@@ -34,7 +36,7 @@ No changes to the video connection topology are required.
 - JSON configuration.
 - Encoder log.
 - Russian and English interfaces.
-- Offline installation without a mandatory internet connection.
+- Offline installation after obtaining the required archives.
 - Application removal with optional VB-CABLE removal.
 
 ## System requirements
@@ -67,7 +69,7 @@ The application is not intended to convert stereo audio into artificial surround
 
 ## Installation
 
-1. Obtain the application ZIP package from [Releases](https://github.com/SVTagan/hdmi-arc-surround/releases).
+1. Download `HDMI-ARC-Surround-<version>-win64.zip` from Assets on the [Releases](https://github.com/SVTagan/hdmi-arc-surround/releases) page. Do not use the automatically generated Source code archives for installation.
 2. Extract it into a dedicated directory on a local disk.
 3. Download [Virtual AC3 Encoder 0.1.5](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place `virtual-ac3-encoder-0.1.5-win64.zip` unextracted in the `vendor` directory (unless already included in a locally assembled package).
 4. Run `Install.bat` without elevation.
@@ -81,7 +83,7 @@ Installation takes place directly in the extracted directory. No additional appl
 
 The source repository contains no third-party binaries. [Local assembly from source](docs/USER-GUIDE.en.md#15-local-package-build) is also available.
 
-The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Before installation, obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place it unextracted in the `vendor` directory of the extracted package. Installation then requires no internet connection.
+The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Once both archives are obtained, installation requires no internet connection.
 
 ## Operation
 
@@ -123,6 +125,10 @@ See the [user guide](docs/USER-GUIDE.en.md) for detailed instructions.
 - Automatic recovery following hardware disconnection is not implemented.
 - Dolby Atmos, DTS, Dolby TrueHD and 7.1 audio are not supported by this configuration.
 - Physical testing has been performed on one Windows 11 x64 system. Operation on other hardware configurations is not guaranteed.
+
+## Feedback
+
+Report issues and hardware compatibility problems through [Issues](https://github.com/SVTagan/hdmi-arc-surround/issues). Include the application and Windows versions, graphics card, television and receiver models, a description of the problem and relevant log excerpts without personal information.
 
 ## Third-party components
 
