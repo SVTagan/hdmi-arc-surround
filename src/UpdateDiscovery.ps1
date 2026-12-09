@@ -2,25 +2,25 @@
 # Update protocol 1: discovery and planning only. No installation writes.
 
 function Assert-UpdateHttpUri {
-    param([uri]$Uri,[switch]$Asset)
-    $hosts=if ($Asset) { @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com') } else { @('api.github.com') }
+    param([uri]$Uri,[switch]$Asset,[switch]$Payload)
+    $hosts=if ($Payload) { @('raw.githubusercontent.com') } elseif ($Asset) { @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com') } else { @('api.github.com') }
     if (-not $Uri.IsAbsoluteUri -or $Uri.Scheme -cne 'https' -or $Uri.Port -ne 443 -or
         $Uri.UserInfo -or $Uri.Fragment -or $Uri.Host -cnotin $hosts) { throw 'Unexpected update URL.' }
 }
 
 function Invoke-UpdateHttp {
-    param([uri]$Uri,[int]$MaxBytes,[switch]$Asset)
+    param([uri]$Uri,[int]$MaxBytes,[switch]$Asset,[switch]$Payload)
     if ($MaxBytes -lt 1 -or $MaxBytes -gt 4MB) { throw 'Invalid response limit.' }
     $clock=[Diagnostics.Stopwatch]::StartNew()
     for ($i=0;$i -lt 4;$i++) {
-        Assert-UpdateHttpUri $Uri -Asset:$Asset
+        Assert-UpdateHttpUri $Uri -Asset:$Asset -Payload:$Payload
         $request=[Net.HttpWebRequest][Net.WebRequest]::Create($Uri)
         $request.Method='GET'; $request.AllowAutoRedirect=$false
         $request.Timeout=15000; $request.ReadWriteTimeout=10000
         $request.UserAgent='HDMI-ARC-Surround/1'
         $request.UseDefaultCredentials=$false
         $request.AutomaticDecompression=[Net.DecompressionMethods]::None
-        if (-not $Asset) {
+        if (-not $Asset -and -not $Payload) {
             $request.Accept='application/vnd.github+json'
             $request.Headers['X-GitHub-Api-Version']='2022-11-28'
         }
@@ -251,5 +251,8 @@ function Get-UpdateCheck {
     }
     $previous=Read-UpdateReleaseManifest $baseline[0]
     $manifest=Read-UpdateReleaseManifest $target
-    Get-UpdateFilePlan $Root $previous $manifest
+    $plan=Get-UpdateFilePlan $Root $previous $manifest
+    $plan | Add-Member -NotePropertyName PreviousManifest -NotePropertyValue $previous
+    $plan | Add-Member -NotePropertyName TargetManifest -NotePropertyValue $manifest
+    $plan
 }

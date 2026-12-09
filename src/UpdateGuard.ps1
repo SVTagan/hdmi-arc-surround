@@ -89,7 +89,7 @@ function Assert-RecoveryWorkspace([string]$Workspace) {
     if (-not (Get-RecoveryPlainItem $Workspace $true)) { throw 'Missing update workspace.' }
     foreach ($item in (Get-ChildItem -LiteralPath $Workspace -Force -ErrorAction Stop)) {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-            ($item.Name -cnotin @('journal.json','journal.tmp','done','done.tmp') -and
+            ($item.Name -cnotin @('journal.json','journal.tmp','done','done.tmp','launcher.cs','launcher.exe') -and
              $item.Name -cnotmatch '^(old|new|removed|restore)-(0[0-9]{2}|1[0-9]{2}|2[0-5][0-9])\z')) {
             throw 'Unexpected file in update workspace; recovery stopped.'
         }
