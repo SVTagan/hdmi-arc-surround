@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: GPL-3.0-only
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+foreach ($name in @('LocalPackage','Encoder','VbCableSetup','ProjectConfig','UpdateManifest','UpdateDiscovery','UpdateGuard','UpdateTransaction')) {
+    . (Join-Path $root ('src\'+$name+'.ps1'))
+}
+function Assert-Equal($Name,$Actual,$Expected) {
+    if ($Actual -cne $Expected) { throw "$Name failed: $Actual != $Expected" }
+    Write-Host "PASS $Name"
+}
+function Assert-Rejected($Name,[scriptblock]$Body) {
+    $rejected=$false
+    try { & $Body | Out-Null } catch { $rejected=$true; Write-Host ('  refusal: '+$_.Exception.Message) }
+    Assert-Equal $Name $rejected $true
+}
+# Only the hardware/admin/archive preconditions are mocked. Actual local files,
+# lock, journal, replacement, compiler and recovery operations are exercised.
+function Test-VbCableAdministrator { $false }
+function Assert-LocalPackageArchives([string]$Root) {}
+$base=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-transaction-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($base)
+try {
+    $oldContents=@{}; $newContents=@{}
+    foreach ($path in (Get-UpdateManagedPaths)) {
+        $oldContents[$path]=[IO.File]::ReadAllBytes((Join-Path $root $path))
+        $newContents[$path]=$oldContents[$path]
+    }
+    $oldContents['VERSION']=[Text.Encoding]::ASCII.GetBytes('0.1.2'+[char]10)
+    $newContents['VERSION']=[Text.Encoding]::ASCII.GetBytes('0.1.4'+[char]10)
+    $newContents['locales/en.json']=[Text.Encoding]::UTF8.GetBytes('{"fixture":"updated"}')
+    $newContents['src/UpdateTransaction.ps1']=[Text.Encoding]::ASCII.GetBytes('# fixture self-update')
+    $newContents['src/added.ps1']=[byte[]]@()
+    $oldContents['src/obsolete.ps1']=[Text.Encoding]::ASCII.GetBytes('# obsolete')
+    $oldContents['src/missing.ps1']=[Text.Encoding]::ASCII.GetBytes('# restore me')
+    $newContents['src/missing.ps1']=$oldContents['src/missing.ps1']
+    # Real compilable launcher, changed source exercises local compiler.
+    $newContents['src/TrayLauncher.cs']=[Text.Encoding]::UTF8.GetBytes(([Text.Encoding]::UTF8.GetString($oldContents['src/TrayLauncher.cs']))+[Environment]::NewLine+'// updated fixture')
+    function New-TestManifest($Map,[string]$Version,[string]$Commit) {
+        $paths=[string[]]@($Map.Keys); [Array]::Sort($paths,[StringComparer]::Ordinal)
+        $files=@(foreach ($p in $paths) {
+            [pscustomobject]@{path=$p;size=$Map[$p].Length;sha256=(Get-UpdateSha256 $Map[$p])}
+        })
+        [pscustomobject]@{schema=1;version=$Version;commit=$Commit;compatibility=[pscustomobject](Get-UpdateCompatibility);files=$files}
+    }
+    $old=New-TestManifest $oldContents '0.1.2' ('a'*40)
+    $new=New-TestManifest $newContents '0.1.4' ('b'*40)
+    function New-Fixture([string]$Name) {
+        $dir=Join-Path $base $Name
+        foreach ($sub in @('src','tools','locales','docs','assets','vendor','runtime','runtime\encoder')) {
+            [void][IO.Directory]::CreateDirectory((Join-Path $dir $sub))
+        }
+        foreach ($p in $oldContents.Keys) {
+            if ($p -ceq 'src/missing.ps1') { continue }
+            [IO.File]::WriteAllBytes((Join-Path $dir $p),$oldContents[$p])
+        }
+        [IO.File]::WriteAllText((Join-Path $dir '.hdmi-arc-install'),'HDMI-ARC-SURROUND-LOCAL-1')
+        [IO.File]::WriteAllText((Join-Path $dir '.language'),'ru')
+        [IO.File]::WriteAllLines((Join-Path $dir '.installed-files'),[string[]](Get-UpdateOwnershipLines $old),[Text.Encoding]::UTF8)
+        $pair=[pscustomobject]@{Render=[pscustomobject]@{Id='{0.0.0.00000000}.{11111111-1111-1111-1111-111111111111}';Name='Cable input'};Capture=[pscustomobject]@{Id='{0.0.1.00000000}.{22222222-2222-2222-2222-222222222222}';Name='Cable output'}}
+        $output=[pscustomobject]@{Id='{0.0.0.00000000}.{33333333-3333-3333-3333-333333333333}';Name='HDMI'}
+        $config=New-ProjectConfig ru $pair $output $null
+        $config.runtime.start_with_windows=$true
+        Write-ProjectConfig $dir $config
+        foreach ($p in @('vendor/VBCABLE_Driver_Pack46.zip',('vendor/'+(Get-EncoderPackageSpec).Name),'runtime/encoder/fixture.dll','runtime/encoder.log','HDMI ARC Surround.exe')) {
+            [IO.File]::WriteAllText((Join-Path $dir $p),'protected fixture')
+        }
+        $dir
+    }
+    function Get-TestSnapshot([string]$Dir) {
+        @(Get-ChildItem -LiteralPath $Dir -Recurse -Force -File | ForEach-Object {
+            $_.FullName.Substring($Dir.Length)+':'+(Get-FileHash -LiteralPath $_.FullName).Hash
+        } | Sort-Object) -join '|'
+    }
+    function Get-TestPlan([string]$Dir) {
+        $plan=Get-UpdateFilePlan $Dir $old $new
+        $plan | Add-Member -NotePropertyName PreviousManifest -NotePropertyValue $old
+        $plan | Add-Member -NotePropertyName TargetManifest -NotePropertyValue $new
+        $plan
+    }
+    $script:downloaded=@()
+    $script:badPayload=$false
+    function Invoke-UpdateHttp($Uri,$MaxBytes,[switch]$Payload) {
+        if (-not $Payload -or $Uri.Host -cne 'raw.githubusercontent.com') { throw 'Unexpected network request.' }
+        $p=$Uri.AbsolutePath.Substring(('/SVTagan/hdmi-arc-surround/'+$new.commit+'/').Length)
+        $script:downloaded+=$p
+        $bytes=$newContents[$p]
+        if ($script:badPayload) { $bytes=[byte[]]@(1,2,3) }
+        [pscustomobject]@{Bytes=$bytes}
+    }
+    $dir=New-Fixture 'success'
+    $before=Get-TestSnapshot $dir
+    $plan=Get-TestPlan $dir
+    Assert-Equal 'transaction plan ready' $plan.State Ready
+    $prepared=Get-PreparedUpdate $plan
+    Assert-Equal 'prepare writes nothing' (Get-TestSnapshot $dir) $before
+    Assert-Equal 'only changed and missing payloads fetched' (($script:downloaded | Sort-Object) -join '|') ((@($plan.Files | Where-Object Action -in @('Add','Replace') | ForEach-Object Path) | Sort-Object) -join '|')
+    $script:badPayload=$true
+    Assert-Rejected 'damaged download rejected before writes' { Get-PreparedUpdate $plan }
+    $script:badPayload=$false
+    Assert-Equal 'bad download leaves installation intact' (Get-TestSnapshot $dir) $before
+    $protected=Get-UpdateProtectedState $dir
+    $vendorBefore=(Get-FileHash -LiteralPath (Join-Path $dir ('vendor\'+(Get-EncoderPackageSpec).Name))).Hash
+    $runtimeBefore=(Get-FileHash -LiteralPath (Join-Path $dir 'runtime\encoder.log')).Hash
+    $result=Invoke-PreparedUpdate $dir $prepared
+    Assert-Equal 'transaction committed' $result.State Updated
+    Assert-Equal 'config language marker unchanged' (Get-UpdateProtectedState $dir) $protected
+    Assert-Equal 'vendor unchanged' (Get-FileHash -LiteralPath (Join-Path $dir ('vendor\'+(Get-EncoderPackageSpec).Name))).Hash $vendorBefore
+    Assert-Equal 'log unchanged' (Get-FileHash -LiteralPath (Join-Path $dir 'runtime\encoder.log')).Hash $runtimeBefore
+    Assert-Equal 'obsolete file removed' (Test-Path -LiteralPath (Join-Path $dir 'src\obsolete.ps1')) $false
+    Assert-Equal 'empty file added' (Get-Item -LiteralPath (Join-Path $dir 'src\added.ps1')).Length 0
+    Assert-Equal 'missing file restored' (Get-RecoveryHash (Join-Path $dir 'src\missing.ps1')) (Get-UpdateSha256 $newContents['src/missing.ps1'])
+    Assert-Equal 'updater can replace own non-recovery module' (Get-RecoveryHash (Join-Path $dir 'src\UpdateTransaction.ps1')) (Get-UpdateSha256 $newContents['src/UpdateTransaction.ps1'])
+    Assert-Equal 'compiled launcher replaced' ([BitConverter]::ToUInt16([IO.File]::ReadAllBytes((Join-Path $dir 'HDMI ARC Surround.exe')),0)) 0x5a4d
+    Assert-UpdatedFiles $dir $old $new
+    Write-Host 'PASS all target files and ownership verified'
+    Assert-Equal 'commit workspace removed' (Test-Path -LiteralPath (Get-UpdateWorkspace $dir)) $false
+
+    # Inject failure AFTER each actual file mutation, including metadata/version.
+    $originalApply=(Get-Command Invoke-UpdateJournalEntry).ScriptBlock
+    $script:faultAfter=-1
+    $script:mutations=0
+    function Invoke-UpdateJournalEntry([string]$Root,[string]$Workspace,$Entry,[int]$Index) {
+        & $originalApply $Root $Workspace $Entry $Index
+        $script:mutations++
+        if ($Index -eq $script:faultAfter) { throw 'injected post-mutation fault' }
+    }
+    $dir=New-Fixture 'measure'
+    $prepared=Get-PreparedUpdate (Get-TestPlan $dir)
+    $script:mutations=0
+    [void](Invoke-PreparedUpdate $dir $prepared)
+    $count=$script:mutations
+    Assert-Equal 'test exercises multiple mutation boundaries' ($count -ge 7) $true
+    for ($i=0;$i -lt $count;$i++) {
+        $dir=New-Fixture ("fault-$i")
+        $before=Get-TestSnapshot $dir
+        $prepared=Get-PreparedUpdate (Get-TestPlan $dir)
+        $script:faultAfter=$i
+        Assert-Rejected "failure after mutation $i" { Invoke-PreparedUpdate $dir $prepared }
+        Assert-Equal "rollback exact snapshot $i" (Get-TestSnapshot $dir) $before
+        Assert-Equal "rollback workspace removed $i" (Test-Path -LiteralPath (Get-UpdateWorkspace $dir)) $false
+    }
+    $script:faultAfter=-1
+
+    # Simulate termination (no normal exception handler) by constructing the
+    # durable journal and applying a prefix of changes, then invoke recovery.
+    $dir=New-Fixture 'interrupted'
+    $before=Get-TestSnapshot $dir
+    $workspace=Get-UpdateWorkspace $dir
+    [void][IO.Directory]::CreateDirectory($workspace)
+    $entries=New-Object 'Collections.Generic.List[object]'
+    Add-UpdateJournalEntry $dir $workspace $entries 'locales/en.json' $newContents['locales/en.json']
+    Add-UpdateJournalEntry $dir $workspace $entries 'src/obsolete.ps1' $null -Remove
+    Add-UpdateJournalEntry $dir $workspace $entries 'src/added.ps1' ([byte[]]@())
+    $j=[ordered]@{schema=1;entries=@($entries.ToArray())} | ConvertTo-Json -Depth 5 -Compress
+    Write-UpdateDurableFile (Join-Path $workspace 'journal.json') ([Text.Encoding]::UTF8.GetBytes($j))
+    for ($i=0;$i -lt $entries.Count;$i++) { & $originalApply $dir $workspace $entries[$i] $i }
+    Assert-Rejected 'startup blocked during interrupted update' { Assert-NoPendingUpdate $dir }
+    $backup=Get-UpdateSlot $workspace old 0
+    $saved=[IO.File]::ReadAllBytes($backup)
+    [IO.File]::WriteAllText($backup,'damaged')
+    Assert-Rejected 'corrupt backup blocks recovery' { Repair-UpdateTransaction $dir }
+    Assert-Equal 'failed recovery retains workspace' (Test-Path -LiteralPath $workspace) $true
+    [IO.File]::WriteAllBytes($backup,$saved)
+    Assert-Equal 'recovery succeeds without network' (Repair-UpdateTransaction $dir) rollback
+    Assert-Equal 'interrupted rollback exact snapshot' (Get-TestSnapshot $dir) $before
+    Assert-NoPendingUpdate $dir
+    Write-Host 'PASS entry unblocked after recovery'
+
+    $dir=New-Fixture 'prejournal'
+    $before=Get-TestSnapshot $dir
+    $workspace=Get-UpdateWorkspace $dir
+    [void][IO.Directory]::CreateDirectory($workspace)
+    Write-UpdateDurableFile (Join-Path $workspace 'journal.tmp') ([byte[]]@(1,2,3))
+    Assert-Equal 'interruption before journal cleaned' (Repair-UpdateTransaction $dir) Cleaned
+    Assert-Equal 'pre-journal snapshot unchanged' (Get-TestSnapshot $dir) $before
+    $dir=New-Fixture 'stale'
+    $prepared=Get-PreparedUpdate (Get-TestPlan $dir)
+    [IO.File]::WriteAllText((Join-Path $dir 'locales\en.json'),'local change')
+    $before=Get-TestSnapshot $dir
+    Assert-Rejected 'stale plan refused' { Invoke-PreparedUpdate $dir $prepared }
+    Assert-Equal 'stale plan leaves files intact' (Get-TestSnapshot $dir) $before
+    $dir=New-Fixture 'readonly'
+    $prepared=Get-PreparedUpdate (Get-TestPlan $dir)
+    $readOnly=Get-Item -LiteralPath (Join-Path $dir 'locales\en.json')
+    $readOnly.IsReadOnly=$true
+    try {
+        $before=Get-TestSnapshot $dir
+        Assert-Rejected 'read-only target refused' { Invoke-PreparedUpdate $dir $prepared }
+        Assert-Equal 'read-only failure leaves files intact' (Get-TestSnapshot $dir) $before
+    } finally { $readOnly.IsReadOnly=$false }
+    $changedFixed=ConvertFrom-Json (ConvertTo-UpdateManifestText $new)
+    ($changedFixed.files | Where-Object path -CEQ 'src/UpdateGuard.ps1').sha256='c'*64
+    Assert-Rejected 'stable recovery code cannot update in protocol 1' { Assert-UpdateTransactionManifests $old $changedFixed }
+
+    # Validate that the actual entry scripts acquire the guard before importing
+    # any mutable component, and are syntactically valid in PS5.1.
+    foreach ($name in @('Start-Local','Install-Local','Configure-Local','Uninstall-Local','Update-Local','Recover-Update')) {
+        $path=Join-Path $root ('tools\'+$name+'.ps1')
+        $tokens=$null; $errors=$null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
+        Assert-Equal "$name syntax" @($errors).Count 0
+        $source=[IO.File]::ReadAllText($path)
+        Assert-Equal "$name early lock" ($source.IndexOf('Enter-UpdateLock') -gt $source.IndexOf('UpdateGuard.ps1')) $true
+        if ($name -ne 'Recover-Update') {
+            Assert-Equal "$name pending guard" ($source.IndexOf('Assert-NoPendingUpdate') -gt $source.IndexOf('Enter-UpdateLock')) $true
+        }
+    }
+} finally { Remove-Item -LiteralPath $base -Recurse -Force }

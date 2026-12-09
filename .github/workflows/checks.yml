@@ -74,3 +74,7 @@ jobs:
       - name: Test read-only update discovery and file planning
         shell: powershell
         run: .\tests\Test-UpdateDiscovery.ps1
+
+      - name: Test update transaction and recovery
+        shell: powershell
+        run: .\tests\Test-UpdateTransaction.ps1
