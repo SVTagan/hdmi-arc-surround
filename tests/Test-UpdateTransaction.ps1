@@ -192,6 +192,117 @@ try {
     ($changedFixed.files | Where-Object path -CEQ 'src/UpdateGuard.ps1').sha256='c'*64
     Assert-Rejected 'stable recovery code cannot update in protocol 1' { Assert-UpdateTransactionManifests $old $changedFixed }
 
+
+    # Offline source uses the same validated plan; no calls to the network.
+    $dir=New-Fixture 'offline'
+    $plan=Get-TestPlan $dir
+    $manifestPath=Join-Path $base 'offline-target.json'
+    $manifestBytes=[Text.Encoding]::UTF8.GetBytes((ConvertTo-UpdateManifestText $new))
+    [IO.File]::WriteAllBytes($manifestPath,$manifestBytes)
+    Assert-Equal 'offline manifest digest accepted' (Read-OfflineUpdateManifest $manifestPath (Get-UpdateSha256 $manifestBytes)).commit $new.commit
+    Assert-Rejected 'wrong offline manifest digest refused' { Read-OfflineUpdateManifest $manifestPath ('0'*64) }
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
+    $zipPath=Join-Path $base 'offline.zip'
+    $zip=[IO.Compression.ZipFile]::Open($zipPath,[IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($p in $newContents.Keys) {
+            $entry=$zip.CreateEntry('HDMI-ARC-Surround/'+$p)
+            $s=$entry.Open()
+            try { $bytes=$newContents[$p]; $s.Write($bytes,0,$bytes.Length) } finally { $s.Dispose() }
+        }
+        $entry=$zip.CreateEntry('HDMI-ARC-Surround/vendor/VBCABLE_Driver_Pack46.zip')
+        $s=$entry.Open()
+        try { $s.WriteByte(0) } finally { $s.Dispose() }
+    } finally { $zip.Dispose() }
+    $before=Get-TestSnapshot $dir
+    $requests=$script:downloaded.Count
+    $offline=Get-OfflinePreparedUpdate $plan $zipPath
+    Assert-Equal 'offline preparation writes nothing' (Get-TestSnapshot $dir) $before
+    Assert-Equal 'offline preparation makes no HTTP requests' $script:downloaded.Count $requests
+    foreach ($f in ($plan.Files | Where-Object Action -in @('Add','Replace'))) {
+        Assert-Equal "offline payload $($f.Path)" (Get-UpdateSha256 $offline.Payloads[$f.Path]) $f.Sha256
+    }
+    Assert-Equal 'offline update commits' (Invoke-PreparedUpdate $dir $offline).State Updated
+    Assert-UpdatedFiles $dir $old $new
+    Write-Host 'PASS offline target verified'
+    $zip=[IO.Compression.ZipFile]::Open($zipPath,[IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entry=$zip.GetEntry('HDMI-ARC-Surround/locales/en.json')
+        $entry.Delete()
+        $entry=$zip.CreateEntry('HDMI-ARC-Surround/locales/en.json')
+        $s=$entry.Open()
+        try { $bytes=[byte[]]::new($newContents['locales/en.json'].Length); $s.Write($bytes,0,$bytes.Length) } finally { $s.Dispose() }
+    } finally { $zip.Dispose() }
+    Assert-Rejected 'damaged offline payload refused' { Get-OfflinePreparedUpdate $plan $zipPath }
+
+    # Actual separate PS process holds the mutex and makes a durable mutation.
+    # Kill only that test process; then recover without running candidate code.
+    $dir=New-Fixture 'killed-process'
+    $before=Get-TestSnapshot $dir
+    $workspace=Get-UpdateWorkspace $dir
+    [void][IO.Directory]::CreateDirectory($workspace)
+    $entries=New-Object 'Collections.Generic.List[object]'
+    Add-UpdateJournalEntry $dir $workspace $entries 'locales/en.json' $newContents['locales/en.json']
+    $j=[ordered]@{schema=1;entries=@($entries.ToArray())} | ConvertTo-Json -Depth 5 -Compress
+    Write-UpdateDurableFile (Join-Path $workspace 'journal.json') ([Text.Encoding]::UTF8.GetBytes($j))
+    $childScript=Join-Path $base 'child.ps1'
+    $signal=Join-Path $base 'child-ready'
+    $childSource=@'
+param([string]$Root,[string]$Source,[string]$Signal)
+$ErrorActionPreference='Stop'
+. (Join-Path $Source 'src\UpdateGuard.ps1')
+. (Join-Path $Source 'src\UpdateTransaction.ps1')
+$lock=Enter-UpdateLock
+if (-not $lock) { throw 'Child lock unavailable.' }
+try {
+    $workspace=Get-UpdateWorkspace $Root
+    $j=Read-UpdateJournal $workspace
+    Invoke-UpdateJournalEntry $Root $workspace $j.entries[0] 0
+    [IO.File]::WriteAllText($Signal,'ready')
+    Start-Sleep -Seconds 120
+} finally { Exit-UpdateLock $lock }
+'@
+    [IO.File]::WriteAllText($childScript,$childSource)
+    $info=New-Object Diagnostics.ProcessStartInfo
+    $info.FileName=Join-Path $PSHOME 'powershell.exe'
+    $info.Arguments=('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Root "{1}" -Source "{2}" -Signal "{3}"' -f $childScript,$dir,$root,$signal)
+    $info.UseShellExecute=$false; $info.CreateNoWindow=$true
+    $child=[Diagnostics.Process]::Start($info)
+    try {
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path -LiteralPath $signal)) {
+            if ($child.HasExited -or $clock.ElapsedMilliseconds -gt 15000) { throw 'Child fixture did not reach mutation boundary.' }
+            Start-Sleep -Milliseconds 50
+        }
+        $other=Enter-UpdateLock
+        if ($other) { Exit-UpdateLock $other }
+        Assert-Equal 'separate process excludes concurrent entry' ($null -eq $other) $true
+        Assert-Equal 'child changed expected file' (Get-RecoveryHash (Join-Path $dir 'locales\en.json')) (Get-UpdateSha256 $newContents['locales/en.json'])
+        $child.Kill()
+        if (-not $child.WaitForExit(5000)) { throw 'Child fixture did not exit.' }
+        $recoveryLock=Enter-UpdateLock
+        Assert-Equal 'lock obtainable after killed process' ($null -ne $recoveryLock) $true
+        try { Assert-Equal 'killed process recovered' (Repair-UpdateTransaction $dir) rollback } finally { Exit-UpdateLock $recoveryLock }
+        Assert-Equal 'killed process exact snapshot restored' (Get-TestSnapshot $dir) $before
+    } finally {
+        if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit() }
+        $child.Dispose()
+    }
+
+    # A committed transaction interrupted during cleanup must not roll back.
+    $dir=New-Fixture 'committed-cleanup'
+    $workspace=Get-UpdateWorkspace $dir
+    [void][IO.Directory]::CreateDirectory($workspace)
+    $entries=New-Object 'Collections.Generic.List[object]'
+    Add-UpdateJournalEntry $dir $workspace $entries 'locales/en.json' $newContents['locales/en.json']
+    $j=[ordered]@{schema=1;entries=@($entries.ToArray())} | ConvertTo-Json -Depth 5 -Compress
+    Write-UpdateDurableFile (Join-Path $workspace 'journal.json') ([Text.Encoding]::UTF8.GetBytes($j))
+    & $originalApply $dir $workspace $entries[0] 0
+    Set-UpdateDone $workspace commit
+    Assert-Equal 'committed cleanup recovery' (Repair-UpdateTransaction $dir) commit
+    Assert-Equal 'committed content retained' (Get-RecoveryHash (Join-Path $dir 'locales\en.json')) (Get-UpdateSha256 $newContents['locales/en.json'])
+    Assert-Equal 'completed cleanup removes workspace' (Test-Path -LiteralPath $workspace) $false
+
     # Validate that the actual entry scripts acquire the guard before importing
     # any mutable component, and are syntactically valid in PS5.1.
     foreach ($name in @('Start-Local','Install-Local','Configure-Local','Uninstall-Local','Update-Local','Recover-Update')) {

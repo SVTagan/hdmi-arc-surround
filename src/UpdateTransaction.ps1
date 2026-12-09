@@ -117,7 +117,11 @@ function Assert-UpdateInstalledOwnership([string]$Root,$Previous) {
     if (-not $item -or $item.Length -gt 64KB) { throw 'Invalid installed-file inventory.' }
     $actual=[IO.File]::ReadAllLines($item.FullName)
     [Array]::Sort($actual,[StringComparer]::Ordinal)
-    if (($actual -join '|') -cne ((Get-UpdateOwnershipLines $Previous) -join '|')) { throw 'Installed-file inventory does not match the baseline.' }
+    $expected=@(Get-UpdateOwnershipLines $Previous)
+    if ($actual.Count -ne $expected.Count) { throw 'Installed-file inventory does not match the baseline.' }
+    for ($i=0;$i -lt $expected.Count;$i++) {
+        if ($actual[$i] -cne $expected[$i]) { throw 'Installed-file inventory does not match the baseline.' }
+    }
     foreach ($dir in @('src','tools','locales','docs','assets','vendor')) {
         if (-not (Get-RecoveryPlainItem (Join-Path $Root $dir) $true)) { throw 'Managed directory is missing.' }
     }
@@ -218,7 +222,7 @@ function Invoke-PreparedUpdate {
     # This function is called only after confirmation and graceful tray exit.
     $lock=Enter-UpdateLock
     if (-not $lock) { throw 'Close HDMI ARC Surround before applying the update.' }
-    $workspace=$null; $created=$false
+    $workspace=$null; $created=$false; $committed=$false
     try {
         $Root=Assert-RecoveryRoot $Root
         Assert-UpdateTransactionManifests $Prepared.Previous $Prepared.Target
@@ -259,6 +263,7 @@ function Invoke-PreparedUpdate {
         Assert-UpdatedFiles $Root $Prepared.Previous $Prepared.Target
         if ((Get-UpdateProtectedState $Root) -cne $protected) { throw 'User configuration changed during update.' }
         Set-UpdateDone $workspace commit
+        $committed=$true
         Clear-UpdateWorkspace $workspace
         $created=$false
         [pscustomobject]@{State='Updated';Version=$Prepared.Target.version;DownloadBytes=$plan.DownloadBytes}
@@ -267,7 +272,7 @@ function Invoke-PreparedUpdate {
         if ($created) {
             try { $outcome=Repair-UpdateTransaction $Root }
             catch { throw "Update interrupted: $failure Recovery required: $($_.Exception.Message) Run Recover-Update.bat." }
-            if ($outcome -ceq 'commit') { return [pscustomobject]@{State='Updated';Version=$Prepared.Target.version;CleanupWarning=$failure} }
+            if ($outcome -ceq 'commit' -or ($committed -and $outcome -cin @('None','Cleaned'))) { return [pscustomobject]@{State='Updated';Version=$Prepared.Target.version;CleanupWarning=$failure} }
             throw "Update not applied; original files retained or restored. $failure"
         }
         throw

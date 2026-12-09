@@ -101,7 +101,8 @@ function Read-UpdateJournal([string]$Workspace) {
     $file=Get-RecoveryPlainItem $path
     if (-not $file) { return }
     if ($file.Length -gt 128KB) { throw 'Invalid update journal length.' }
-    $j=ConvertFrom-Json -InputObject ([Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($path))) -ErrorAction Stop
+    $text=[Text.UTF8Encoding]::new($false,$true).GetString([IO.File]::ReadAllBytes($path))
+    $j=ConvertFrom-Json -InputObject $text -ErrorAction Stop
     if ($j.schema -isnot [int] -or $j.schema -ne 1 -or $j.entries -isnot [array] -or $j.entries.Count -lt 1 -or $j.entries.Count -gt 258) { throw 'Invalid update journal.' }
     if (@($j.PSObject.Properties.Name | Where-Object { $_ -cnotin @('schema','entries') }).Count) { throw 'Unknown journal key.' }
     $seen=@{}
@@ -112,6 +113,9 @@ function Read-UpdateJournal([string]$Workspace) {
             @($e.PSObject.Properties.Name | Where-Object { $_ -cnotin @('path','old','new') }).Count) { throw 'Invalid journal entry.' }
         $seen[$e.path]=$true
     }
+    $entries=@(foreach ($e in $j.entries) { [ordered]@{path=$e.path;old=$e.old;new=$e.new} })
+    $canonical=[ordered]@{schema=1;entries=$entries} | ConvertTo-Json -Depth 5 -Compress
+    if ($canonical -cne $text) { throw 'Noncanonical update journal.' }
     $j
 }
 function Set-UpdateDone([string]$Workspace,[string]$Outcome) {
@@ -141,12 +145,18 @@ function Repair-UpdateTransaction {
     if (-not (Get-RecoveryPlainItem $workspace $true)) { return 'None' }
     $j=Read-UpdateJournal $workspace
     $done=Join-Path $workspace 'done'
-    $outcome=if (Get-RecoveryPlainItem $done) { [IO.File]::ReadAllText($done) } else { '' }
-    if ($outcome -cnotin @('','commit','rollback')) { throw 'Invalid completion marker.' }
+    $doneItem=Get-RecoveryPlainItem $done
+    $outcome=''
+    if ($doneItem) {
+        if ($doneItem.Length -notin @(6,8)) { throw 'Invalid completion marker.' }
+        $outcome=[IO.File]::ReadAllText($done)
+        if ($outcome -cnotin @('commit','rollback')) { throw 'Invalid completion marker.' }
+    }
     if (-not $j) {
         # No journal means either no mutation ever started or cleanup had reached
         # its final stage. A journal is never removed before completion.
         Clear-UpdateWorkspace $workspace
+        if ($outcome) { return $outcome }
         return 'Cleaned'
     }
     if ($outcome) {
