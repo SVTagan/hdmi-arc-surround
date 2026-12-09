@@ -86,3 +86,7 @@ jobs:
       - name: Test release bundle and immutable publication safeguards
         shell: powershell
         run: .\tests\Test-ReleaseBundle.ps1
+
+      - name: Test sequential end-to-end update and removal
+        shell: powershell
+        run: .\tests\Test-UpdateEndToEnd.ps1

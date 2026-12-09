@@ -74,3 +74,6 @@ jobs:
               if (Test-Path -LiteralPath $vendor) { Remove-Item -LiteralPath $vendor -Recurse -Force }
               if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
           }
+      - name: Test read-only GitHub update transport
+        shell: powershell
+        run: .\tests\Test-UpdateLiveTransport.ps1
