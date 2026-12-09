@@ -93,3 +93,7 @@ try {
     Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base 'notes.md' $assets
     Assert-Equal 'exactly one publication after verification' $script:edited 1
 } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+
+# The fixture intentionally sets native git's no-match exit code to 2.
+# GitHub's PowerShell wrapper propagates LASTEXITCODE unless reset after success.
+$global:LASTEXITCODE=0
