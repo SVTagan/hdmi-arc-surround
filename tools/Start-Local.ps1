@@ -19,6 +19,9 @@ try {
 . (Join-Path $root 'src\AudioFormatAssessment.ps1')
 . (Join-Path $root 'src\AudioConfiguration.ps1')
 . (Join-Path $root 'src\TraySupport.ps1')
+. (Join-Path $root 'src\UpdateManifest.ps1')
+. (Join-Path $root 'src\UpdateTransaction.ps1')
+. (Join-Path $root 'src\UpdateUi.ps1')
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $lock=$null
 $script:owned=$null
@@ -32,6 +35,10 @@ $script:msg=$null
 $script:preflight=$null
 $script:pending=$null
 $script:showingError=$false
+$script:updateWorker=$null
+$script:updatePending=$null
+$script:updatePhase=$null
+$script:updateHandoff=$false
 $script:icons=@{}
 $script:animation=$null
 $script:frame=0
@@ -85,16 +92,24 @@ function Set-TrayDisplayState {
 }
 function Update-TrayMenu {
     $running=$script:owned -and $script:owned.Running
-    $busy=$null -ne $script:preflight
-    $state=if ($busy) {'Starting'} else {Get-TrayProcessState $running $script:confirmed}
+    $starting=$null -ne $script:preflight
+    $updating=[bool]$script:updatePhase
+    $busy=$starting -or $updating
+    $state=if ($starting) {'Starting'} else {Get-TrayProcessState $running $script:confirmed}
     Set-TrayDisplayState $state
     $startItem.Enabled=-not ($running -or $busy)
-    $stopItem.Enabled=[bool]$running
+    $stopItem.Enabled=[bool]$running -and -not $updating
     $exitItem.Enabled=-not $busy
     $autoItem.Enabled=-not $busy
     $engineItem.Enabled=-not $busy
     $settingsItem.Enabled=-not $busy
     $logItem.Enabled=-not $busy
+    $updateItem.Enabled=-not $busy
+    $updateItem.Text=switch ($script:updatePhase) {
+        'Checking' { $script:msg.TrayUpdateChecking }
+        'Downloading' { $script:msg.TrayUpdateDownloading }
+        default { $script:msg.TrayUpdate }
+    }
 
 }
 function Close-OwnedEncoder {
@@ -169,7 +184,7 @@ function Complete-TrayPreflight {
     }
 }
 function Start-TrayEncoder {
-    if ($script:showingError -or $script:preflight -or ($script:owned -and $script:owned.Running)) { return }
+    if ($script:showingError -or $script:preflight -or $script:updatePhase -or ($script:owned -and $script:owned.Running)) { return }
     try {
         Close-OwnedEncoder
         # A separate PowerShell runspace performs the expensive file/endpoint
@@ -201,6 +216,112 @@ function Start-TrayEncoder {
         Show-TrayError (Get-TrayStartErrorMessage $script:msg $_.Exception.Message)
     }
 }
+
+function Show-TrayUpdateInfo([string]$Message) {
+    [void][Windows.Forms.MessageBox]::Show($Message,'HDMI ARC Surround',
+        [Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information)
+}
+function Confirm-TrayUpdate($Plan) {
+    [Windows.Forms.MessageBox]::Show((Get-UpdateDialogText $script:msg $Plan),'HDMI ARC Surround',
+        [Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,
+        [Windows.Forms.MessageBoxDefaultButton]::Button2) -eq [Windows.Forms.DialogResult]::Yes
+}
+function Stop-TrayForUpdate {
+    # Never force-stop for an update. The user can retry after stopping manually.
+    if ($script:owned -and $script:owned.Running -and -not $script:owned.StopGracefully(3000)) { return $false }
+    # Preserve the log during update shutdown even if the user's logging
+    # preference is disabled. The preference itself is not changed.
+    $script:keepLog=$true
+    Close-OwnedEncoder
+    return $true
+}
+function Start-TrayUpdateWorker {
+    param([ValidateSet('Checking','Downloading')][string]$Phase,$Plan)
+    $script:updatePhase=$Phase
+    $worker=[PowerShell]::Create()
+    try {
+        [void]$worker.AddScript(({
+            param([string]$Root,[string]$Phase,$Plan)
+            $ErrorActionPreference='Stop'
+            try {
+                foreach ($name in @('LocalPackage','Encoder','VbCableSetup','ProjectConfig','UpdateManifest','UpdateDiscovery','UpdateTransaction')) {
+                    . (Join-Path $Root ('src\'+$name+'.ps1'))
+                }
+                $value=if ($Phase -ceq 'Checking') { Get-UpdateCheck $Root } else { Get-PreparedUpdate $Plan }
+                [pscustomobject]@{Value=$value;ErrorMessage=$null}
+            } catch { [pscustomobject]@{Value=$null;ErrorMessage=$_.Exception.Message} }
+        }).ToString()).AddArgument($root).AddArgument($Phase).AddArgument($Plan)
+        $script:updatePending=$worker.BeginInvoke()
+        $script:updateWorker=$worker
+        if ($script:timer) { $script:timer.Start() }
+        Update-TrayMenu
+    } catch {
+        $script:updateWorker=$null; $script:updatePending=$null
+        $worker.Dispose()
+        throw
+    }
+}
+function Start-TrayUpdate {
+    if ($script:showingError -or $script:preflight -or $script:updatePhase) { return }
+    try { Start-TrayUpdateWorker 'Checking' $null }
+    catch {
+        $script:updatePhase=$null
+        Update-TrayMenu
+        Show-TrayError ($script:msg.TrayUpdateCheckFailed -f $_.Exception.Message)
+    }
+}
+function Complete-TrayUpdate {
+    $worker=$script:updateWorker; $pending=$script:updatePending
+    if (-not $worker -or -not $pending -or -not $pending.IsCompleted) { return }
+    $phase=$script:updatePhase
+    # Claim completion before any modal dialog pumps the WinForms timer.
+    $script:updateWorker=$null; $script:updatePending=$null
+    $failure=$null
+    $key=if ($phase -ceq 'Checking') {'TrayUpdateCheckFailed'} else {'TrayUpdateDownloadFailed'}
+    try {
+        try {
+            $result=@($worker.EndInvoke($pending))
+            if ($result.Count -eq 1 -and $result[0].ErrorMessage -is [string] -and
+                $result[0].ErrorMessage -and $null -eq $result[0].Value) { throw $result[0].ErrorMessage }
+            if ($worker.HadErrors -or $result.Count -ne 1 -or -not $result[0].Value -or $result[0].ErrorMessage) {
+                $detail=($worker.Streams.Error -join '; ')
+                if (-not $detail) { $detail='Invalid update worker result.' }
+                throw $detail
+            }
+            $value=$result[0].Value
+        } finally { $worker.Dispose() }
+        if ($phase -ceq 'Checking') {
+            switch -CaseSensitive ($value.State) {
+                'NoUpdate' { Show-TrayUpdateInfo ($script:msg.TrayUpdateNoUpdate -f $value.CurrentVersion) }
+                'Conflict' { Show-TrayError (Get-UpdateConflictText $script:msg $value) }
+                'Ready' {
+                    if (Confirm-TrayUpdate $value) {
+                        $key='TrayUpdateDownloadFailed'
+                        Start-TrayUpdateWorker 'Downloading' $value
+                    }
+                }
+                default { throw 'Unexpected update plan state.' }
+            }
+        } else {
+            if ($phase -cne 'Downloading' -or -not $value.Previous -or -not $value.Target -or $value.Payloads -isnot [hashtable]) {
+                throw 'Invalid prepared update.'
+            }
+            if (-not (Stop-TrayForUpdate)) { Show-TrayError $script:msg.TrayUpdateStopFailed; return }
+            $key='TrayUpdateHandoffFailed'
+            Start-UpdateHandoff $root $Language $value
+            $script:updateHandoff=$true
+            [Windows.Forms.Application]::ExitThread()
+        }
+    } catch { $failure=$script:msg.$key -f $_.Exception.Message }
+    finally {
+        if (-not $script:updateWorker -and -not $script:updateHandoff) {
+            $script:updatePhase=$null
+            Update-TrayMenu
+        }
+        if ($failure) { Show-TrayError $failure }
+    }
+}
+
 function Set-TrayPreference {
     param([string]$Name)
     try {
@@ -244,6 +365,7 @@ try {
     $engineItem.Checked=$config.runtime.start_encoder
     $settingsItem=$menu.Items.Add($script:msg.TraySettings)
     $logItem=$menu.Items.Add($script:msg.TrayLog)
+    $updateItem=$menu.Items.Add($script:msg.TrayUpdate)
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
     $exitItem=$menu.Items.Add($script:msg.TrayExit)
     $menu.SetGlyph($startItem,'Play')
@@ -252,6 +374,7 @@ try {
     $menu.SetGlyph($engineItem,'Toggle')
     $menu.SetGlyph($settingsItem,'Settings')
     $menu.SetGlyph($logItem,'Log')
+    $menu.SetGlyph($updateItem,'Update')
     $menu.SetGlyph($exitItem,'Exit')
     $menu.Add_Opening({ Refresh-TrayIcons })
     $startItem.Add_Click({ Start-TrayEncoder })
@@ -268,6 +391,7 @@ try {
             else { Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"{0}"' -f $script:log) }
         } catch { Show-TrayError $_.Exception.Message }
     })
+    $updateItem.Add_Click({ Start-TrayUpdate })
     $exitItem.Add_Click({
         try {
             if (Stop-TrayEncoder) { [Windows.Forms.Application]::ExitThread() }
@@ -291,6 +415,8 @@ try {
     $script:timer.Add_Tick({
         try {
             if ($script:preflight) { Complete-TrayPreflight; return }
+            if ($script:updateWorker) { Complete-TrayUpdate }
+            if ($script:updateHandoff) { return }
             if (-not $script:owned) { return }
             if (-not $script:owned.Running) {
                 $code=$script:owned.ExitCode
@@ -316,6 +442,7 @@ try {
 finally {
     if ($script:timer) { $script:timer.Stop(); $script:timer.Dispose() }
     if ($script:preflight) { try { $script:preflight.Stop(); $script:preflight.Dispose() } catch {} }
+    if ($script:updateWorker) { try { $script:updateWorker.Stop(); $script:updateWorker.Dispose() } catch {} }
     if ($script:animation) { $script:animation.Stop(); $script:animation.Dispose() }
     if ($script:icon) { $script:icon.Visible=$false; $script:icon.Dispose() }
     foreach ($image in $script:icons.Values) { $image.Dispose() }
