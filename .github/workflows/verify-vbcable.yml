@@ -77,3 +77,6 @@ jobs:
       - name: Test read-only GitHub update transport
         shell: powershell
         run: .\tests\Test-UpdateLiveTransport.ps1
+      - name: Measure idle update module loading cost
+        shell: powershell
+        run: .\tests\Measure-UpdateFootprint.ps1

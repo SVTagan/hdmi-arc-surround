@@ -89,7 +89,7 @@ function Assert-RecoveryWorkspace([string]$Workspace) {
     if (-not (Get-RecoveryPlainItem $Workspace $true)) { throw 'Missing update workspace.' }
     foreach ($item in (Get-ChildItem -LiteralPath $Workspace -Force -ErrorAction Stop)) {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-            ($item.Name -cnotin @('journal.json','journal.tmp','done','done.tmp','launcher.cs','launcher.exe') -and
+            ($item.Name -cnotin @('journal.json','journal.tmp','done','done.tmp','armed','launcher.cs','launcher.exe') -and
              $item.Name -cnotmatch '^(old|new|removed|restore|discard)-(0[0-9]{2}|1[0-9]{2}|2[0-5][0-9])\z')) {
             throw 'Unexpected file in update workspace; recovery stopped.'
         }
@@ -153,8 +153,13 @@ function Repair-UpdateTransaction {
         if ($outcome -cnotin @('commit','rollback')) { throw 'Invalid completion marker.' }
     }
     if (-not $j) {
-        # No journal means either no mutation ever started or cleanup had reached
-        # its final stage. A journal is never removed before completion.
+        # No journal is safe only before mutation or after completed cleanup.
+        # An armed marker or mutation slots without the journal are evidence
+        # of possible data loss. Never discard the remaining backups.
+        if ((Get-RecoveryPlainItem (Join-Path $workspace 'armed')) -or
+            @(Get-ChildItem -LiteralPath $workspace -Force | Where-Object Name -Match '^(removed|restore|discard)-').Count) {
+            throw 'Update journal missing after mutation may have begun; backups retained.'
+        }
         Clear-UpdateWorkspace $workspace
         if ($outcome) { return $outcome }
         return 'Cleaned'

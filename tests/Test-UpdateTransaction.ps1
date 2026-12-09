@@ -391,6 +391,29 @@ try {
         $child.Dispose()
     }
 
+    # A lost journal after the first mutation must not be mistaken for a
+    # pre-journal interruption. Preserve the only remaining backups.
+    $dir=New-Fixture 'lost-journal'
+    $before=Get-TestSnapshot $dir
+    $workspace=Get-UpdateWorkspace $dir
+    [void][IO.Directory]::CreateDirectory($workspace)
+    $entries=New-Object 'Collections.Generic.List[object]'
+    Add-UpdateJournalEntry $dir $workspace $entries 'locales/en.json' $newContents['locales/en.json']
+    $j=[ordered]@{schema=1;entries=@($entries.ToArray())} | ConvertTo-Json -Depth 5 -Compress
+    $journalPath=Join-Path $workspace 'journal.json'
+    $journalBytes=[Text.Encoding]::UTF8.GetBytes($j)
+    Write-UpdateDurableFile $journalPath $journalBytes
+    Write-UpdateDurableFile (Join-Path $workspace 'armed') ([byte[]]@(1))
+    & $originalApply $dir $workspace $entries[0] 0
+    [IO.File]::Delete($journalPath)
+    $backupSnapshot=Get-TestSnapshot $dir
+    Assert-Rejected 'lost armed journal refuses unsafe cleanup' { Repair-UpdateTransaction $dir }
+    Assert-Equal 'lost journal retains all remaining files' (Get-TestSnapshot $dir) $backupSnapshot
+    Assert-Rejected 'lost journal blocks normal entry' { Assert-NoPendingUpdate $dir }
+    Write-UpdateDurableFile $journalPath $journalBytes
+    Assert-Equal 'restored journal permits recovery' (Repair-UpdateTransaction $dir) rollback
+    Assert-Equal 'lost journal recovery restores exact snapshot' (Get-TestSnapshot $dir) $before
+
     # A committed transaction interrupted during cleanup must not roll back.
     $dir=New-Fixture 'committed-cleanup'
     $workspace=Get-UpdateWorkspace $dir

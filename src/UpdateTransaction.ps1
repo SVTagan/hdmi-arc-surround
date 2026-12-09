@@ -264,6 +264,7 @@ function Invoke-PreparedUpdate {
         Write-UpdateDurableFile $tmp ([Text.UTF8Encoding]::new($false).GetBytes($journal))
         [IO.File]::Move($tmp,(Join-Path $workspace 'journal.json'))
         $j=Read-UpdateJournal $workspace
+        Write-UpdateDurableFile (Join-Path $workspace 'armed') ([byte[]]@(1))
         for ($i=0;$i -lt $j.entries.Count;$i++) { Invoke-UpdateJournalEntry $Root $workspace $j.entries[$i] $i }
         Assert-UpdatedFiles $Root $Prepared.Previous $Prepared.Target
         if ((Get-UpdateProtectedState $Root) -cne $protected) { throw 'User configuration changed during update.' }

@@ -26,13 +26,15 @@ try {
         $plan | Add-Member -NotePropertyName PreviousManifest -NotePropertyValue $old
         $plan | Add-Member -NotePropertyName TargetManifest -NotePropertyValue $new
     } else { $plan=Get-UpdateCheck $root }
+    if ($plan.State -ceq 'Ready') {
+        Assert-UpdateTransactionManifests $plan.PreviousManifest $plan.TargetManifest
+    }
     Write-Host "Update: $($plan.State)"
     if ($plan.State -ceq 'NoUpdate') { exit 0 }
     $plan.Files | Where-Object Action -ne 'Keep' | Format-Table Path,Action,Reason,Size -AutoSize | Out-Host
     Write-Host "$($plan.CurrentVersion) -> $($plan.TargetVersion); payload: $($plan.DownloadBytes) bytes"
     if ($CheckOnly) { exit 0 }
     if ($plan.State -cne 'Ready') { throw 'Update has conflicts.' }
-    Assert-UpdateTransactionManifests $plan.PreviousManifest $plan.TargetManifest
     if ($PSCmdlet.ParameterSetName -ceq 'Offline') {
         Write-Host 'Offline mode trusts the manifests and SHA-256 values you obtained from official releases.'
     }
