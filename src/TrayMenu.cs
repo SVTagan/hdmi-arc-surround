@@ -129,7 +129,7 @@ namespace HdmiArcSurround
         {
             string symbol=(string)m.Tag;
             if(symbol=="Toggle" && !m.Checked) return;
-            if(symbol!="Play" && symbol!="Stop" && symbol!="Toggle" && symbol!="Settings" && symbol!="Log" && symbol!="Exit") return;
+            if(symbol!="Play" && symbol!="Stop" && symbol!="Toggle" && symbol!="Settings" && symbol!="Log" && symbol!="Update" && symbol!="Exit") return;
             Color ink=m.Enabled?Foreground:Muted;
             if(HighContrast && m.Enabled && m.Selected) ink=SystemColors.HighlightText;
             var g=e.Graphics;
@@ -148,6 +148,9 @@ namespace HdmiArcSurround
                             g.DrawLine(p,8,1,8,3); g.DrawLine(p,8,13,8,15);
                             g.DrawLine(p,1,8,3,8); g.DrawLine(p,13,8,15,8); break;
                         case "Log": g.DrawRectangle(p,3,1,10,14); g.DrawLine(p,5,5,11,5); g.DrawLine(p,5,8,11,8); g.DrawLine(p,5,11,9,11); break;
+                        case "Update":
+                            g.DrawArc(p,2,2,12,12,35,275);
+                            g.DrawLines(p,new[]{new Point(10,5),new Point(14,5),new Point(14,1)}); break;
                         case "Exit":
                             g.DrawLines(p,new[]{new Point(7,2),new Point(2,2),new Point(2,14),new Point(7,14)});
                             g.DrawLine(p,6,8,14,8); g.DrawLines(p,new[]{new Point(11,5),new Point(14,8),new Point(11,11)}); break;

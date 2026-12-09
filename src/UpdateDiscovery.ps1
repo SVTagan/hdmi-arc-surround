@@ -254,5 +254,6 @@ function Get-UpdateCheck {
     $plan=Get-UpdateFilePlan $Root $previous $manifest
     $plan | Add-Member -NotePropertyName PreviousManifest -NotePropertyValue $previous
     $plan | Add-Member -NotePropertyName TargetManifest -NotePropertyValue $manifest
+    $plan | Add-Member -NotePropertyName Prerelease -NotePropertyValue ([bool]$target.prerelease)
     $plan
 }

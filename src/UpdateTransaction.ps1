@@ -13,7 +13,8 @@ function Assert-UpdateTransactionManifests($Previous,$Target) {
     foreach ($f in $Target.files) { $new[$f.path]=$f }
     foreach ($p in ((Get-UpdateFixedPaths)+@('src/TrayLauncher.cs','tools/Start-Local.ps1',
             'tools/Install-Local.ps1','tools/Configure-Local.ps1','tools/Uninstall-Local.ps1',
-            'src/UpdateManifest.ps1','src/UpdateDiscovery.ps1','src/UpdateTransaction.ps1','tools/Update-Local.ps1'))) {
+            'src/UpdateManifest.ps1','src/UpdateDiscovery.ps1','src/UpdateTransaction.ps1','src/UpdateUi.ps1',
+            'tools/Update-Local.ps1','tools/Apply-Update.ps1'))) {
         if (-not $old.ContainsKey($p) -or -not $new.ContainsKey($p) -or
             $old[$p].path -cne $p -or $new[$p].path -cne $p) { throw "Required update component missing: $p" }
     }
