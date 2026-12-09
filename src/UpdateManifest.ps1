@@ -2,7 +2,7 @@
 # Update protocol 1: strict, deterministic metadata; no network or installation writes.
 
 function Get-UpdateRootFiles {
-    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE',
+    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','Recover-Update.bat','LICENSE','NOTICE',
         'README.md','README.en.md','THIRD_PARTY_NOTICES.md','CHANGELOG.md','VERSION')
 }
 

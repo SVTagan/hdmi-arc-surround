@@ -3,7 +3,7 @@
 # Local and public package preparation. Does not publish or download third-party files.
 
 function Get-LocalPackageFiles {
-    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md','CHANGELOG.md','VERSION',
+    @('Install.bat','Configure.bat','Start.bat','Uninstall.bat','Recover-Update.bat','LICENSE','NOTICE','README.md','README.en.md','THIRD_PARTY_NOTICES.md','CHANGELOG.md','VERSION',
       'src','locales','tools','vendor','docs','assets')
 }
 
@@ -15,12 +15,12 @@ function Get-LocalPackageChildFiles {
         'src' { @('AudioConfiguration.ps1','AudioEndpoints.ps1','AudioFormatAssessment.ps1',
             'CaptureFormatPolicy.cs','CoreAudio.cs','Encoder.ps1','EndpointSelection.ps1',
             'LocalPackage.ps1','OwnedEncoder.cs','ProjectConfig.ps1','TrayIcons.cs',
-            'TrayLauncher.cs','TrayMenu.cs','TraySupport.ps1','UpdateManifest.ps1','UpdateDiscovery.ps1','VbCable.ps1',
+            'TrayLauncher.cs','TrayMenu.cs','TraySupport.ps1','UpdateManifest.ps1','UpdateDiscovery.ps1','UpdateGuard.ps1','VbCable.ps1',
             'VbCablePackage.ps1','VbCableSetup.ps1') }
         'locales' { @('ru.json','en.json') }
         'tools' { @('Configure-Local.ps1','Configure-VbCableAudio.ps1','Install-Local.ps1',
             'Install-VbCable.ps1','Remove-VbCable.ps1','Start-Local.ps1','Test-Encoder.ps1',
-            'Uninstall-Local.ps1','Inspect-AudioEndpoints.ps1','Inspect-VbCable.ps1',
+            'Uninstall-Local.ps1','Recover-Update.ps1','Inspect-AudioEndpoints.ps1','Inspect-VbCable.ps1',
             'Inspect-VbCablePackage.ps1','Select-AudioEndpoints.ps1') }
         'vendor' {
             'VBCABLE_Driver_Pack46.zip'
