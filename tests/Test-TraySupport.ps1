@@ -108,7 +108,7 @@ Assert-Equal 'restored output ready' (Get-SavedOutputState saved @($o)) Ready
 foreach ($lang in @('ru','en')) {
     $msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
     $unsupported=Get-TrayStartErrorMessage $msg TrayAc3Unsupported
-    Assert-Equal "$lang AC3 guidance" ($unsupported.Contains('Dolby Digital') -and $unsupported.Contains('Bypass') -and -not $unsupported.Contains('Configure.bat')) $true
+    Assert-Equal "$lang AC3 guidance" ($unsupported.Contains('Dolby Digital (AC3)') -and -not $unsupported.Contains('Bypass') -and -not $unsupported.Contains('Configure.bat')) $true
     Assert-Equal "$lang unavailable guidance" ((Get-TrayStartErrorMessage $msg TrayHdmiUnavailable).Contains('Configure.bat')) $true
     Assert-Equal "$lang generic failure retains detail" (Get-TrayStartErrorMessage $msg 'fixture failure') ($msg.StartReconfigure+' fixture failure')
 }

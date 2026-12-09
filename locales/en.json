@@ -77,7 +77,7 @@
   "LocalComplete": "5.1 configuration and playback trial completed. Selected endpoints saved in config.json. Select the regular VB-CABLE input for games and apps.",
   "StartReconfigure": "Unable to start the encoder.",
   "TrayHdmiUnavailable": "The saved HDMI audio output is unavailable. Turn on the TV and receiver, activate HDMI and retry. If the device has changed, run Configure.bat.",
-  "TrayAc3Unsupported": "The HDMI audio output is active, but Windows does not report 48 kHz AC3 support. Check the TV digital audio output: select Dolby Digital instead of Bypass if AC3 is unavailable in Bypass mode. Retry starting the encoder. Reconfiguration is not required if the audio endpoints have not changed.",
+  "TrayAc3Unsupported": "The HDMI audio output is active, but Windows does not confirm 48 kHz AC3 support.\n\nCheck the television's digital audio output settings and select a mode that supports Dolby Digital (AC3) transmission.\n\nRetry starting the encoder.",
   "TrayAc3Unknown": "Unable to verify 48 kHz AC3 support on the saved HDMI audio output. Check the connection and TV digital audio output, then retry.",
   "StartNotice": "Select regular CABLE Input in Windows. Press Ctrl+C to stop the encoder. The default output is not changed automatically.",
   "RemoveNotice": "Folder {0} will be moved to the Recycle Bin. Select a regular Windows playback output first, not VB-CABLE. Driver removal is a separate choice.",
