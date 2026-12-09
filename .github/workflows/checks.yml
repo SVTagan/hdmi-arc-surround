@@ -66,3 +66,7 @@ jobs:
       - name: Test tray and startup safeguards
         shell: powershell
         run: .\tests\Test-TraySupport.ps1
+
+      - name: Test update manifest and package byte identity
+        shell: powershell
+        run: .\tests\Test-UpdateManifest.ps1

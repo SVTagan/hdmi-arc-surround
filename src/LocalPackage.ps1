@@ -15,7 +15,7 @@ function Get-LocalPackageChildFiles {
         'src' { @('AudioConfiguration.ps1','AudioEndpoints.ps1','AudioFormatAssessment.ps1',
             'CaptureFormatPolicy.cs','CoreAudio.cs','Encoder.ps1','EndpointSelection.ps1',
             'LocalPackage.ps1','OwnedEncoder.cs','ProjectConfig.ps1','TrayIcons.cs',
-            'TrayLauncher.cs','TrayMenu.cs','TraySupport.ps1','VbCable.ps1',
+            'TrayLauncher.cs','TrayMenu.cs','TraySupport.ps1','UpdateManifest.ps1','VbCable.ps1',
             'VbCablePackage.ps1','VbCableSetup.ps1') }
         'locales' { @('ru.json','en.json') }
         'tools' { @('Configure-Local.ps1','Configure-VbCableAudio.ps1','Install-Local.ps1',

@@ -2,13 +2,17 @@
 # Copyright (C) 2026 SVTagan
 
 # Stage 1 only: the exact original package. No downloading. Silent flags are scoped to pinned Pack46.
+function Get-VbCableArchiveSha256 {
+    'bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90'
+}
+
 function Assert-VbCableArchive {
     param([Parameter(Mandatory)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw 'Pack46 archive not found.'
     }
     $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
-    if ($hash -ne 'bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90') {
+    if ($hash -ne (Get-VbCableArchiveSha256)) {
         throw 'Pack46 SHA-256 mismatch.'
     }
 }
