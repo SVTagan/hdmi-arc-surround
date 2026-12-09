@@ -28,67 +28,49 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build verified public ZIP and checksum
+      - name: Build verified public release bundle
         shell: powershell
         env:
           APPROVED_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = [IO.File]::ReadAllText((Join-Path $PWD 'VERSION')).Trim()
-          if ($version -notmatch '^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected a 0.x.y pre-release version.' }
           if ($version -cne $env:APPROVED_VERSION) { throw 'Approved version does not match VERSION.' }
           $tag = 'v' + $version
           $notes = Join-Path $PWD ('.github\release-notes\' + $tag + '.md')
           if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw 'Versioned release notes not found.' }
           . .\src\VbCableSetup.ps1
-          . .\src\Encoder.ps1
-          . .\src\LocalPackage.ps1
           $vendor = Join-Path $PWD 'vendor'
           $output = Join-Path $env:RUNNER_TEMP 'hdmi-arc-release'
           if ((Test-Path -LiteralPath $vendor) -or (Test-Path -LiteralPath $output)) { throw 'Unexpected build directories.' }
-          [void][IO.Directory]::CreateDirectory($output)
           [void][IO.Directory]::CreateDirectory($vendor)
           try {
               $archive = Join-Path $vendor 'VBCABLE_Driver_Pack46.zip'
               [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
               Invoke-WebRequest -UseBasicParsing -Uri 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip' -OutFile $archive -TimeoutSec 90
-              # Same pinned bytes independently verified by the required verify job.
               Assert-VbCableArchive $archive
-              $filename = "HDMI-ARC-Surround-$version-win64.zip"
-              $zip = Join-Path $output $filename
-              & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File .\tools\Build-LocalPackage.ps1 -PublicPackage -OutputPath $zip
-              if ($LASTEXITCODE -ne 0) { throw 'Public build failed.' }
-              Assert-PublicPackageZip $zip
-              $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-              [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'),"$hash  $filename"+[Environment]::NewLine,[Text.Encoding]::ASCII)
-              Write-Host "PASS public ZIP and SHA-256: $hash"
+              .\tools\New-ReleaseBundle.ps1 -OutputDirectory $output -Commit $env:GITHUB_SHA
           } finally {
               Remove-Item -LiteralPath $vendor -Recurse -Force
           }
-      - name: Publish new pre-release
+      - name: Create draft, verify assets and publish immutable pre-release
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
+          APPROVED_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = [IO.File]::ReadAllText((Join-Path $PWD 'VERSION')).Trim()
-          if ($version -notmatch '^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid version.' }
-          $tag = 'v' + $version
-          $notes = Join-Path $PWD ('.github\release-notes\' + $tag + '.md')
-          $output = Join-Path $env:RUNNER_TEMP 'hdmi-arc-release'
-          $filename = "HDMI-ARC-Surround-$version-win64.zip"
-          $zip = Join-Path $output $filename
-          $checksum = Join-Path $output 'SHA256SUMS.txt'
+          if ($version -cne $env:APPROVED_VERSION) { throw 'Approved version does not match VERSION.' }
           . .\src\Encoder.ps1
+          . .\src\VbCableSetup.ps1
           . .\src\LocalPackage.ps1
-          Assert-PublicPackageZip $zip
-          $expected = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() + "  $filename"
-          if ([IO.File]::ReadAllText($checksum).Trim() -cne $expected) { throw 'Release checksum mismatch.' }
-          git ls-remote --exit-code --tags origin "refs/tags/$tag"
-          if ($LASTEXITCODE -eq 0) { throw "Tag $tag already exists; refusing to overwrite." }
-          if ($LASTEXITCODE -ne 2) { throw 'Unable to verify tag availability.' }
-          gh release create $tag $zip $checksum --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "HDMI ARC Surround $version" --notes-file $notes --prerelease --latest=false
-          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }
+          . .\src\UpdateManifest.ps1
+          . .\tools\ReleaseBundle.ps1
+          $notes = Join-Path $PWD ('.github\release-notes\v' + $version + '.md')
+          $output = Join-Path $env:RUNNER_TEMP 'hdmi-arc-release'
+          $assets = @(Assert-ReleaseBundle $output $version $env:GITHUB_SHA)
+          Invoke-VerifiedReleasePublication -Repository $env:GITHUB_REPOSITORY -Version $version -Commit $env:GITHUB_SHA -Directory $output -Notes $notes -Assets $assets
       - name: Remove temporary package
         if: always()
         shell: powershell

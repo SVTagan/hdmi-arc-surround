@@ -67,10 +67,9 @@ jobs:
                   Write-Host "PASS catalog member $name"
               }
               # Build into temporary storage only; never upload or publish vendor binaries.
-              $output = Join-Path $temp 'HDMI-ARC-Surround-public.zip'
-              & .\tools\Build-LocalPackage.ps1 -PublicPackage -OutputPath $output
-              if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $output -PathType Leaf)) { throw 'Public build failed.' }
-              Write-Host 'PASS real Pack46 public package built without encoder'
+              $output = Join-Path $temp 'bundle'
+              .\tools\New-ReleaseBundle.ps1 -OutputDirectory $output -Commit $env:GITHUB_SHA
+              Write-Host 'PASS real Pack46 public package and update manifest built without encoder'
           } finally {
               if (Test-Path -LiteralPath $vendor) { Remove-Item -LiteralPath $vendor -Recurse -Force }
               if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
