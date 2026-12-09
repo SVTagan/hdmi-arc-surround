@@ -70,3 +70,7 @@ jobs:
       - name: Test update manifest and package byte identity
         shell: powershell
         run: .\tests\Test-UpdateManifest.ps1
+
+      - name: Test read-only update discovery and file planning
+        shell: powershell
+        run: .\tests\Test-UpdateDiscovery.ps1
