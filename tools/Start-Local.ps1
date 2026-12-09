@@ -270,6 +270,7 @@ function Start-TrayUpdate {
         Show-TrayError ($script:msg.TrayUpdateCheckFailed -f $_.Exception.Message)
     }
 }
+function Exit-TrayForUpdate { [Windows.Forms.Application]::ExitThread() }
 function Complete-TrayUpdate {
     $worker=$script:updateWorker; $pending=$script:updatePending
     if (-not $worker -or -not $pending -or -not $pending.IsCompleted) { return }
@@ -310,7 +311,7 @@ function Complete-TrayUpdate {
             $key='TrayUpdateHandoffFailed'
             Start-UpdateHandoff $root $Language $value
             $script:updateHandoff=$true
-            [Windows.Forms.Application]::ExitThread()
+            Exit-TrayForUpdate
         }
     } catch { $failure=$script:msg.$key -f $_.Exception.Message }
     finally {

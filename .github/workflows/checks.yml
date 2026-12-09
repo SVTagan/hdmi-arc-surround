@@ -78,3 +78,7 @@ jobs:
       - name: Test update transaction and recovery
         shell: powershell
         run: .\tests\Test-UpdateTransaction.ps1
+
+      - name: Test tray update UI and handoff states
+        shell: powershell
+        run: .\tests\Test-UpdateUi.ps1

@@ -65,6 +65,9 @@ try {
     $menu.SetGlyph($item,'Play')
     $menu.ApplyTheme()
     Assert-Equal 'menu item retained' $item.Tag Play
+    $updateItem=$menu.Items.Add('Check for updates')
+    $menu.SetGlyph($updateItem,'Update')
+    Assert-Equal 'update glyph assigned' $updateItem.Tag Update
     Assert-Equal 'no separate check margin' $menu.ShowCheckMargin $false
     $rendererType=$menu.Renderer.GetType()
     $glyphTop=$rendererType.GetMethod('GlyphTop',[Reflection.BindingFlags]'Static,NonPublic')

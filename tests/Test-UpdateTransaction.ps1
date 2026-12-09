@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-foreach ($name in @('LocalPackage','Encoder','VbCableSetup','ProjectConfig','UpdateManifest','UpdateDiscovery','UpdateGuard','UpdateTransaction')) {
+foreach ($name in @('LocalPackage','Encoder','VbCableSetup','ProjectConfig','UpdateManifest','UpdateDiscovery','UpdateGuard','UpdateTransaction','UpdateUi')) {
     . (Join-Path $root ('src\'+$name+'.ps1'))
 }
 function Assert-Equal($Name,$Actual,$Expected) {
@@ -92,6 +92,108 @@ try {
     $plan=Get-TestPlan $dir
     Assert-Equal 'transaction plan ready' $plan.State Ready
     $prepared=Get-PreparedUpdate $plan
+
+    # Round-trip the actual prepared payload through the bounded data-only
+    # handoff encoding, including an empty file.
+    $wire=ConvertTo-UpdateHandoff $prepared
+    $decoded=ConvertFrom-UpdateHandoff $wire
+    Assert-Equal 'handoff previous identity' $decoded.Previous.commit $prepared.Previous.commit
+    Assert-Equal 'handoff target identity' $decoded.Target.commit $prepared.Target.commit
+    Assert-Equal 'handoff plan signature' $decoded.Signature $prepared.Signature
+    Assert-Equal 'handoff count' $decoded.Payloads.Count $prepared.Payloads.Count
+    foreach ($p in $prepared.Payloads.Keys) {
+        Assert-Equal "handoff exact bytes $p" (Get-UpdateSha256 $decoded.Payloads[$p]) (Get-UpdateSha256 $prepared.Payloads[$p])
+    }
+    $wireObject=ConvertFrom-Json $wire
+    $wireObject.payloads[0].data='AAAA'
+    Assert-Rejected 'tampered handoff payload refused' { ConvertFrom-UpdateHandoff ($wireObject | ConvertTo-Json -Depth 6 -Compress) }
+    $wireObject=ConvertFrom-Json $wire
+    $wireObject.payloads+=@($wireObject.payloads[0])
+    Assert-Rejected 'duplicate handoff payload refused' { ConvertFrom-UpdateHandoff ($wireObject | ConvertTo-Json -Depth 6 -Compress) }
+    $wireObject=ConvertFrom-Json $wire
+    $wireObject.payloads[0].path='config.json'
+    Assert-Rejected 'protected handoff path refused' { ConvertFrom-UpdateHandoff ($wireObject | ConvertTo-Json -Depth 6 -Compress) }
+
+    # Use the actual sender and receiver prefix in separate PowerShell
+    # processes. Only the receiver tail is substituted: no GUI or device
+    # changes in CI. The receiver must wait for the exact parent to exit.
+    $handoffRoot=Join-Path $base 'handoff space'
+    [void][IO.Directory]::CreateDirectory((Join-Path $handoffRoot 'tools'))
+    $wirePath=Join-Path $handoffRoot 'wire.json'
+    [IO.File]::WriteAllText($wirePath,$wire)
+    $source=[IO.File]::ReadAllText((Join-Path $root 'tools\Apply-Update.ps1'))
+    $anchor="    . (Join-Path "+'$root'+" 'src\UpdateGuard.ps1')"
+    $at=$source.IndexOf($anchor,[StringComparison]::Ordinal)
+    if ($at -lt 0) { throw 'Receiver prefix not found.' }
+    $receiver=$source.Substring(0,$at)+@'
+    $source=$env:HDMI_HANDOFF_TEST_SOURCE
+    foreach ($name in @('LocalPackage','Encoder','VbCableSetup','UpdateManifest','UpdateGuard','UpdateTransaction','UpdateUi')) {
+        . (Join-Path $source ('src\'+$name+'.ps1'))
+    }
+    $lock=Enter-UpdateLock
+    if (-not $lock) { throw 'Receiver could not acquire shared lock.' }
+    $received=ConvertFrom-UpdateHandoff $builder.ToString()
+    [IO.File]::WriteAllText((Join-Path $root 'received.json'),(ConvertTo-UpdateHandoff $received))
+} catch {
+    [IO.File]::WriteAllText((Join-Path $root 'receiver-error'),$_.Exception.Message)
+    exit 1
+} finally {
+    if ($lock) { Exit-UpdateLock $lock }
+    if ($parent) { $parent.Dispose() }
+}
+'@
+    [IO.File]::WriteAllText((Join-Path $handoffRoot 'tools\Apply-Update.ps1'),$receiver)
+    $sender=Join-Path $handoffRoot 'sender.ps1'
+    $senderSource=@'
+param([string]$Root,[string]$Source)
+$ErrorActionPreference='Stop'
+$env:HDMI_HANDOFF_TEST_SOURCE=$Source
+foreach ($name in @('LocalPackage','Encoder','VbCableSetup','UpdateManifest','UpdateGuard','UpdateTransaction','UpdateUi')) {
+    . (Join-Path $Source ('src\'+$name+'.ps1'))
+}
+$lock=Enter-UpdateLock
+if (-not $lock) { throw 'Sender lock unavailable.' }
+try {
+    $prepared=ConvertFrom-UpdateHandoff ([IO.File]::ReadAllText((Join-Path $Root 'wire.json')))
+    Start-UpdateHandoff $Root en $prepared
+    [IO.File]::WriteAllText((Join-Path $Root 'sender-ready'),'ready')
+    Start-Sleep -Milliseconds 1200
+} finally { Exit-UpdateLock $lock }
+'@
+    [IO.File]::WriteAllText($sender,$senderSource)
+    $info=New-Object Diagnostics.ProcessStartInfo
+    $info.FileName=Join-Path $PSHOME 'powershell.exe'
+    $info.Arguments=('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Root "{1}" -Source "{2}"' -f $sender,$handoffRoot,$root)
+    $info.UseShellExecute=$false; $info.CreateNoWindow=$true
+    $info.RedirectStandardError=$true
+    $p=[Diagnostics.Process]::Start($info)
+    try {
+        $stderr=$p.StandardError.ReadToEndAsync()
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        $ready=Join-Path $handoffRoot 'sender-ready'
+        $receivedPath=Join-Path $handoffRoot 'received.json'
+        while (-not (Test-Path -LiteralPath $ready)) {
+            if ($p.HasExited -or $clock.ElapsedMilliseconds -gt 30000) { throw ('Sender failed: '+$stderr.Result) }
+            Start-Sleep -Milliseconds 25
+        }
+        Assert-Equal 'real sender acknowledged before exit' $p.HasExited $false
+        Assert-Equal 'receiver waits before applying' (Test-Path -LiteralPath $receivedPath) $false
+        if (-not $p.WaitForExit(10000) -or $p.ExitCode -ne 0) { throw 'Sender did not exit cleanly.' }
+        $clock.Restart()
+        while (-not (Test-Path -LiteralPath $receivedPath)) {
+            $errorPath=Join-Path $handoffRoot 'receiver-error'
+            if (Test-Path -LiteralPath $errorPath) { throw ([IO.File]::ReadAllText($errorPath)) }
+            if ($clock.ElapsedMilliseconds -gt 15000) { throw 'Receiver timeout.' }
+            Start-Sleep -Milliseconds 50
+        }
+        $received=ConvertFrom-UpdateHandoff ([IO.File]::ReadAllText($receivedPath))
+        Assert-Equal 'real receiver target after parent exit' $received.Target.commit $prepared.Target.commit
+        Assert-Equal 'real receiver signature after parent exit' $received.Signature $prepared.Signature
+        foreach ($key in $prepared.Payloads.Keys) {
+            Assert-Equal "real pipe payload $key" (Get-UpdateSha256 $received.Payloads[$key]) (Get-UpdateSha256 $prepared.Payloads[$key])
+        }
+    } finally { if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }; $p.Dispose() }
+
     Assert-Equal 'prepare writes nothing' (Get-TestSnapshot $dir) $before
     Assert-Equal 'only changed and missing payloads fetched' (($script:downloaded | Sort-Object) -join '|') ((@($plan.Files | Where-Object Action -in @('Add','Replace') | ForEach-Object Path) | Sort-Object) -join '|')
     $script:badPayload=$true
