@@ -242,9 +242,13 @@ function Get-UpdateCheck {
     [void](Get-UpdateVersion $current)
     $releases=@(Get-UpdateReleaseList)
     $target=Select-UpdateRelease $releases $current
-    if (-not $target) { return [pscustomobject]@{State='NoUpdate';CurrentVersion=$current} }
     $baseline=@($releases | Where-Object { $_.tag_name -ceq "v$current" -and $_.draft -eq $false })
     if ($baseline.Count -ne 1) { throw 'Published installed-version baseline unavailable.' }
+    if (-not $target) {
+        # An empty/missing or legacy baseline is not evidence that we are current.
+        [void](Read-UpdateReleaseManifest $baseline[0])
+        return [pscustomobject]@{State='NoUpdate';CurrentVersion=$current}
+    }
     $previous=Read-UpdateReleaseManifest $baseline[0]
     $manifest=Read-UpdateReleaseManifest $target
     Get-UpdateFilePlan $Root $previous $manifest

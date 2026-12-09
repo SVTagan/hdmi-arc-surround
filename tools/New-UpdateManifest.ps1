@@ -21,7 +21,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Git tree unavailable.' }
 # Compute SHA-256 from the exact binary blob, not decoded PowerShell text.
 function Get-CommitBlobHash([string]$ObjectId,[long]$Size) {
     $info=New-Object Diagnostics.ProcessStartInfo
-    $info.FileName=(Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+    $git=Get-Command git.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $info.FileName=$git.Path
+    if (-not [IO.File]::Exists($info.FileName)) { throw 'Git executable unavailable.' }
     $info.Arguments="cat-file blob $ObjectId"
     $info.WorkingDirectory=$root
     $info.UseShellExecute=$false; $info.CreateNoWindow=$true
