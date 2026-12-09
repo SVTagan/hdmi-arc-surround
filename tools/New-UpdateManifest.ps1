@@ -11,6 +11,7 @@ if ($Commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'Full commit SHA required.' }
 $resolved=& git -C $root rev-parse --verify "$Commit^{commit}"
 if ($LASTEXITCODE -ne 0 -or $resolved -cne $Commit) { throw 'Unknown commit.' }
 if (Test-Path -LiteralPath $OutputPath) { throw 'Choose a new manifest output path.' }
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 Assert-PublicPackageZip $ZipPath
 $tree=@{}
 foreach ($line in (& git -C $root ls-tree -r --full-tree $Commit)) {

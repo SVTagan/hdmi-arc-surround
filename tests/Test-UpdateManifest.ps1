@@ -21,7 +21,7 @@ Assert-Equal 'numeric version ordering' ((Get-UpdateVersion '0.1.10') -gt (Get-U
 foreach ($v in @('0.01.2','0.1.2-alpha','1.0.0','0.9999999999.1','0.1.2 ')) {
     Assert-Rejected "invalid version $v" { Get-UpdateVersion $v }
 }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $base=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-manifest-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($base)
 try {
