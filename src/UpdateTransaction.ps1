@@ -168,6 +168,8 @@ function Add-UpdateJournalEntry {
         [AllowNull()][byte[]]$NewBytes,[switch]$Remove)
     $target=Get-RecoveryTarget $Root $Path
     $old=Get-RecoveryHash $target
+    $existing=Get-RecoveryPlainItem $target
+    if ($existing -and ($existing.Attributes -band [IO.FileAttributes]::ReadOnly)) { throw "Read-only update target: $Path" }
     $new=if ($Remove) { '' } else { Get-UpdateSha256 $NewBytes }
     if ($old -ceq $new) { return }
     $index=$Entries.Count
@@ -190,7 +192,7 @@ function Invoke-UpdateJournalEntry([string]$Root,[string]$Workspace,$Entry,[int]
     if ($Entry.new) {
         $stage=Get-UpdateSlot $Workspace new $Index
         if ((Get-RecoveryHash $stage) -cne $Entry.new) { throw 'Staged file changed before replacement.' }
-        if ($Entry.old) { [IO.File]::Replace($stage,$target,$null) }
+        if ($Entry.old) { [IO.File]::Replace($stage,$target,(Get-UpdateSlot $Workspace removed $Index)) }
         else { [IO.File]::Move($stage,$target) }
     } else {
         [IO.File]::Move($target,(Get-UpdateSlot $Workspace removed $Index))
@@ -229,6 +231,7 @@ function Invoke-PreparedUpdate {
             if (-not $Prepared.Payloads.ContainsKey($f.Path) -or $Prepared.Payloads[$f.Path] -isnot [byte[]]) { throw 'Missing prepared payload.' }
             Assert-UpdatePayloadBytes $f $Prepared.Payloads[$f.Path]
         }
+        if (@($plan.Files | Where-Object Action -cnotin @('Keep','Forget')).Count -gt 256) { throw 'Too many changes for protocol 1.' }
         $protected=Get-UpdateProtectedState $Root
         $workspace=Get-UpdateWorkspace $Root
         [void](New-Item -Path $workspace -ItemType Directory -ErrorAction Stop)

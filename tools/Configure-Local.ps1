@@ -4,6 +4,12 @@
 param([ValidateSet('auto','ru','en')][string]$Language='auto')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'src\UpdateGuard.ps1')
+$entryLock=$null
+try {
+    $entryLock=Enter-UpdateLock
+    if (-not $entryLock) { throw 'Close HDMI ARC Surround before this operation.' }
+    Assert-NoPendingUpdate $root
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
@@ -92,3 +98,7 @@ try {
 }
 catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); exit 1 }
 finally { Exit-LocalAppLock $lock }
+} catch {
+    Write-Error $_
+    exit 1
+} finally { Exit-UpdateLock $entryLock }

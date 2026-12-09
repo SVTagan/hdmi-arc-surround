@@ -4,6 +4,12 @@
 param([ValidateSet('auto','ru','en')][string]$Language='auto')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'src\UpdateGuard.ps1')
+$entryLock=$null
+try {
+    $entryLock=Enter-UpdateLock
+    if (-not $entryLock) { throw 'Close HDMI ARC Surround before this operation.' }
+    Assert-NoPendingUpdate $root
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
@@ -24,7 +30,14 @@ try {
         [IO.File]::WriteAllText((Join-Path $root '.language'),$Language,[Text.Encoding]::ASCII)
     }
     else { Initialize-LocalInstallation $root $Language }
+    # Configure runs in a separate process and acquires the guard itself.
+    Exit-UpdateLock $entryLock
+    $entryLock=$null
     & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Configure-Local.ps1') -Language $Language
     exit $LASTEXITCODE
 }
 catch { Write-VbCableStatus ERROR ($msg.Error -f $_.Exception.Message); exit 1 }
+} catch {
+    Write-Error $_
+    exit 1
+} finally { Exit-UpdateLock $entryLock }

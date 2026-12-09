@@ -14,6 +14,9 @@ namespace HdmiArcSurround
         {
             try {
                 string root=AppDomain.CurrentDomain.BaseDirectory;
+                string pending=Path.Combine(root,".update-transaction");
+                if (Directory.Exists(pending) || File.Exists(pending))
+                    throw new InvalidOperationException("Update recovery required. Run Recover-Update.bat.");
                 string ps=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
                 string script=Path.Combine(root,@"tools\Start-Local.ps1");
                 if (!File.Exists(script)) throw new FileNotFoundException("Start-Local.ps1",script);

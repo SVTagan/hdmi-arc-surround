@@ -4,6 +4,12 @@
 param([ValidateSet('auto','ru','en')][string]$Language='auto')
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'src\UpdateGuard.ps1')
+$entryLock=$null
+try {
+    $entryLock=Enter-UpdateLock
+    if (-not $entryLock) { exit 0 }
+    Assert-NoPendingUpdate $root
 . (Join-Path $root 'src\VbCableSetup.ps1')
 . (Join-Path $root 'src\Encoder.ps1')
 . (Join-Path $root 'src\LocalPackage.ps1')
@@ -317,3 +323,8 @@ finally {
     try { Close-OwnedEncoder } catch {}
     Exit-LocalAppLock $lock
 }
+} catch {
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'HDMI ARC Surround')
+    exit 1
+} finally { Exit-UpdateLock $entryLock }

@@ -43,7 +43,7 @@ function Test-RecoveryPath([string]$Path) {
     if ($Path.Length -gt 160 -or $Path -cnotmatch '^(src|tools|locales|docs|assets)/([A-Za-z0-9][A-Za-z0-9_.-]*)\z') { return $false }
     $dir=$Matches[1]; $name=$Matches[2]
     if ($name.Contains('..') -or $name.EndsWith('.') -or ($name.Split('.')[0] -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$')) { return $false }
-    if ($Path -cin @('src/UpdateGuard.ps1','tools/Recover-Update.ps1')) { return $false }
+    if ($Path -in @('src/UpdateGuard.ps1','tools/Recover-Update.ps1')) { return $false }
     switch ($dir) {
         'src' { return ($name -cmatch '\.(ps1|cs)\z') }
         'tools' { return ($name -cmatch '\.ps1\z') }
@@ -82,7 +82,7 @@ function Write-UpdateDurableFile([string]$Path,[AllowEmptyCollection()][byte[]]$
     finally { $stream.Dispose() }
 }
 function Get-UpdateSlot([string]$Workspace,[string]$Kind,[int]$Index) {
-    if ($Kind -cnotin @('old','new','removed','restore') -or $Index -lt 0 -or $Index -ge 260) { throw 'Invalid transaction slot.' }
+    if ($Kind -cnotin @('old','new','removed','restore','discard') -or $Index -lt 0 -or $Index -ge 260) { throw 'Invalid transaction slot.' }
     Join-Path $Workspace ('{0}-{1:D3}' -f $Kind,$Index)
 }
 function Assert-RecoveryWorkspace([string]$Workspace) {
@@ -90,7 +90,7 @@ function Assert-RecoveryWorkspace([string]$Workspace) {
     foreach ($item in (Get-ChildItem -LiteralPath $Workspace -Force -ErrorAction Stop)) {
         if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
             ($item.Name -cnotin @('journal.json','journal.tmp','done','done.tmp','launcher.cs','launcher.exe') -and
-             $item.Name -cnotmatch '^(old|new|removed|restore)-(0[0-9]{2}|1[0-9]{2}|2[0-5][0-9])\z')) {
+             $item.Name -cnotmatch '^(old|new|removed|restore|discard)-(0[0-9]{2}|1[0-9]{2}|2[0-5][0-9])\z')) {
             throw 'Unexpected file in update workspace; recovery stopped.'
         }
     }
@@ -177,7 +177,11 @@ function Repair-UpdateTransaction {
                 $restore=Get-UpdateSlot $workspace restore $i
                 if (Get-RecoveryPlainItem $restore) { [IO.File]::Delete($restore) }
                 Write-UpdateDurableFile $restore ([IO.File]::ReadAllBytes((Get-UpdateSlot $workspace old $i)))
-                if ($actual) { [IO.File]::Replace($restore,$target,$null) }
+                if ($actual) {
+                    $discard=Get-UpdateSlot $workspace discard $i
+                    if (Get-RecoveryPlainItem $discard) { [IO.File]::Delete($discard) }
+                    [IO.File]::Replace($restore,$target,$discard)
+                }
                 else { [IO.File]::Move($restore,$target) }
             }
         }
