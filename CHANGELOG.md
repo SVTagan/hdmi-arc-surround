@@ -1,5 +1,25 @@
 # История изменений / Changelog
 
+## 0.1.1 — 2026-12-09
+
+### Исправления
+
+- Устранено повторное появление окон предупреждения при отказе предварительной проверки запуска энкодера. Состояние приложения восстанавливается до отображения предупреждения.
+- Разделены сообщения о недоступном HDMI-аудиовыходе, неподдерживаемом формате AC3 и неопределённом результате проверки. Для активного выхода без поддержки AC3 предложено проверить цифровой аудиовыход телевизора.
+- Уточнена документация RU/EN о режимах Dolby Digital и Bypass.
+
+Проверки совместимости, аудиотракт, настройки и версии сторонних компонентов не изменены.
+
+### Fixes (English)
+
+- Prevent repeated warning dialogs when encoder preflight fails. Restore application state before showing the warning.
+- Distinguish an unavailable HDMI endpoint, unsupported AC3 format and an inconclusive format probe. Guide users to check the television's digital audio output if an active endpoint does not expose AC3 support.
+- Clarify Dolby Digital and Bypass modes in both documentation languages.
+
+Compatibility checks, audio path, settings and third-party component versions remain unchanged.
+
+---
+
 ## 0.1.0 — 2026-12-08
 
 Первый публичный предварительный релиз.

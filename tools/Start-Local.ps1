@@ -25,6 +25,7 @@ $script:log=Join-Path $root 'runtime\encoder.log'
 $script:msg=$null
 $script:preflight=$null
 $script:pending=$null
+$script:showingError=$false
 $script:icons=@{}
 $script:animation=$null
 $script:frame=0
@@ -33,8 +34,12 @@ $script:themeDark=$null
 $script:iconSize=0
 
 function Show-TrayError($Message) {
-    [void][Windows.Forms.MessageBox]::Show([string]$Message,'HDMI ARC Surround',
-        [Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning)
+    if ($script:showingError) { return }
+    $script:showingError=$true
+    try {
+        [void][Windows.Forms.MessageBox]::Show([string]$Message,'HDMI ARC Surround',
+            [Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Warning)
+    } finally { $script:showingError=$false }
 }
 function Refresh-TrayIcons {
     $dark=[HdmiArcSurround.TrayMenu]::DarkShell
@@ -112,11 +117,20 @@ function Stop-TrayEncoder {
 }
 function Complete-TrayPreflight {
     $worker=$script:preflight
-    if (-not $worker -or -not $script:pending.IsCompleted) { return }
+    $pending=$script:pending
+    if (-not $worker -or -not $pending -or -not $pending.IsCompleted) { return }
+    # Claim the completed operation before any code that can pump UI messages.
+    $script:preflight=$null
+    $script:pending=$null
+    $failure=$null
     try {
-        $result=@($worker.EndInvoke($script:pending))
+        $result=@($worker.EndInvoke($pending))
         if ($worker.HadErrors -or $result.Count -ne 1) {
             throw ('Encoder checks failed: '+($worker.Streams.Error -join '; '))
+        }
+        if ($result[0].ErrorMessage) {
+            $failure=Get-TrayStartErrorMessage $script:msg $result[0].ErrorMessage
+            return
         }
         $plan=$result[0].Plan
         $script:keepLog=$result[0].Logging
@@ -131,16 +145,16 @@ function Complete-TrayPreflight {
         $script:owned=[HdmiArcSurround.OwnedEncoder]::Start([string]$plan.Directory)
         $script:startedAt=[DateTime]::UtcNow
         $script:confirmed=$false
-    } catch { Show-TrayError ($script:msg.StartReconfigure+" "+$_.Exception.Message) }
+    } catch { $failure=Get-TrayStartErrorMessage $script:msg $_.Exception.Message }
     finally {
+        # Restore UI state before displaying a modal warning (nested message loop).
         $worker.Dispose()
-        $script:preflight=$null
-        $script:pending=$null
         Update-TrayMenu
+        if ($failure) { Show-TrayError $failure }
     }
 }
 function Start-TrayEncoder {
-    if ($script:preflight -or ($script:owned -and $script:owned.Running)) { return }
+    if ($script:showingError -or $script:preflight -or ($script:owned -and $script:owned.Running)) { return }
     try {
         Close-OwnedEncoder
         # A separate PowerShell runspace performs the expensive file/endpoint
@@ -153,8 +167,13 @@ function Start-TrayEncoder {
                     'AudioEndpoints','AudioFormatAssessment','AudioConfiguration','TraySupport')) {
                 . (Join-Path $Root ('src\'+$name+'.ps1'))
             }
-            $config=Read-ProjectConfig $Root
-            [pscustomobject]@{Plan=(Get-EncoderLaunchPlan $Root $config);Logging=$config.runtime.logging}
+            try {
+                $config=Read-ProjectConfig $Root
+                [pscustomobject]@{Plan=(Get-EncoderLaunchPlan $Root $config);Logging=$config.runtime.logging;ErrorMessage=$null}
+            } catch {
+                # Return the original message, not the EndInvoke exception wrapper.
+                [pscustomobject]@{Plan=$null;Logging=$false;ErrorMessage=$_.Exception.Message}
+            }
         }).ToString()).AddArgument($root)
         $script:pending=$script:preflight.BeginInvoke()
         # A previous observation failure may have stopped this timer.
@@ -164,7 +183,7 @@ function Start-TrayEncoder {
         if ($script:preflight) { $script:preflight.Dispose(); $script:preflight=$null }
         $script:pending=$null
         Update-TrayMenu
-        Show-TrayError ($script:msg.StartReconfigure+" "+$_.Exception.Message)
+        Show-TrayError (Get-TrayStartErrorMessage $script:msg $_.Exception.Message)
     }
 }
 function Set-TrayPreference {

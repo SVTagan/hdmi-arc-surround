@@ -72,3 +72,80 @@ Assert-Equal 'no left click override' ($source -match 'Add_MouseClick') $false
 Assert-Equal 'no progress window' ($source -match 'Windows.Forms.ProgressBar|Windows.Forms.Form\b') $false
 
 Assert-Equal 'preflight restarts observation timer' ($source -match 'if \(\$script:timer\) \{ \$script:timer.Start\(\) \}') $true
+
+
+# Classify output failures without weakening the encoder's original gate.
+. (Join-Path $PSScriptRoot '..\src\Encoder.ps1')
+$o=[pscustomobject]@{Id='saved';State=1;Flow='Render';VbCable='Other';ActivationHResult='0x00000000';Ac3At48k=@{State='Supported'};Parent='gpu';Name='TV'}
+Assert-Equal 'saved output ready' (Get-SavedOutputState saved @($o)) Ready
+Assert-Equal 'missing output unavailable' (Get-SavedOutputState saved @()) TrayHdmiUnavailable
+Assert-Equal 'duplicate output unavailable' (Get-SavedOutputState saved @($o,$o)) TrayHdmiUnavailable
+$o.State=2
+Assert-Equal 'inactive output unavailable' (Get-SavedOutputState saved @($o)) TrayHdmiUnavailable
+$o.State=1
+$o.Flow='Capture'
+Assert-Equal 'non-render output unavailable' (Get-SavedOutputState saved @($o)) TrayHdmiUnavailable
+$o.Flow='Render'
+$o.VbCable='Unknown'
+Assert-Equal 'unknown output identity unavailable' (Get-SavedOutputState saved @($o)) TrayHdmiUnavailable
+$o.VbCable='Other'
+$o.ActivationHResult='0x88890004'
+Assert-Equal 'failed activation unavailable' (Get-SavedOutputState saved @($o)) TrayHdmiUnavailable
+$o.ActivationHResult='0x00000000'
+$o.Ac3At48k.State='Unsupported'
+Assert-Equal 'active output without AC3 distinguished' (Get-SavedOutputState saved @($o)) TrayAc3Unsupported
+$o.Ac3At48k.State='Unknown'
+Assert-Equal 'unknown AC3 distinguished' (Get-SavedOutputState saved @($o)) TrayAc3Unknown
+$o.Ac3At48k=$null
+Assert-Equal 'missing probe not accepted' (Get-SavedOutputState saved @($o)) TrayAc3Unknown
+$o.Ac3At48k=@{State='Supported'}
+Assert-Equal 'restored output ready' (Get-SavedOutputState saved @($o)) Ready
+foreach ($lang in @('ru','en')) {
+    $msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\locales\$lang.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    $unsupported=Get-TrayStartErrorMessage $msg TrayAc3Unsupported
+    Assert-Equal "$lang AC3 guidance" ($unsupported.Contains('Dolby Digital') -and $unsupported.Contains('Bypass') -and -not $unsupported.Contains('Configure.bat')) $true
+    Assert-Equal "$lang unavailable guidance" ((Get-TrayStartErrorMessage $msg TrayHdmiUnavailable).Contains('Configure.bat')) $true
+    Assert-Equal "$lang generic failure retains detail" (Get-TrayStartErrorMessage $msg 'fixture failure') ($msg.StartReconfigure+' fixture failure')
+}
+
+# Execute the actual completion handler. A mock warning reenters it as
+# a WinForms modal message loop would.
+$tokens=$null; $errors=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+$complete=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Complete-TrayPreflight'},$true)
+. ([scriptblock]::Create($complete.Extent.Text))
+$script:msg=Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\locales\en.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$script:warningCount=0
+$script:menuUpdates=0
+$script:lastWarning=$null
+function Update-TrayMenu {
+    Assert-Equal 'completion clears worker before menu update' ($null -eq $script:preflight) $true
+    Assert-Equal 'completion clears pending before menu update' ($null -eq $script:pending) $true
+    $script:menuUpdates++
+}
+function Show-TrayError($Message) {
+    $script:warningCount++
+    if ($script:warningCount -gt 3) { throw 'Reentrant warning loop.' }
+    $script:lastWarning=$Message
+    Assert-Equal 'menu restored before warning' $script:menuUpdates $script:warningCount
+    Complete-TrayPreflight
+    Complete-TrayPreflight
+}
+function Invoke-FailedPreflightFixture([string]$Body) {
+    $worker=[PowerShell]::Create()
+    [void]$worker.AddScript($Body)
+    $script:preflight=$worker
+    $script:pending=$worker.BeginInvoke()
+    if (-not $script:pending.AsyncWaitHandle.WaitOne(15000)) { $worker.Dispose(); throw 'Fixture timeout.' }
+    Complete-TrayPreflight
+    Complete-TrayPreflight
+    Assert-Equal 'failed preflight consumed' ($null -eq $script:preflight -and $null -eq $script:pending) $true
+}
+Invoke-FailedPreflightFixture '[pscustomobject]@{Plan=$null;Logging=$false;ErrorMessage="TrayAc3Unsupported"}'
+Assert-Equal 'single warning on AC3 refusal' $script:warningCount 1
+Assert-Equal 'localized AC3 failure' $script:lastWarning $script:msg.TrayAc3Unsupported
+Invoke-FailedPreflightFixture 'throw "fixture EndInvoke failure"'
+Assert-Equal 'retry and EndInvoke failure warn once' $script:warningCount 2
+Invoke-FailedPreflightFixture 'Write-Error "fixture stream failure"'
+Assert-Equal 'worker stream failure warns once' $script:warningCount 3
+Assert-Equal 'modal warning guard present' ($source -match 'if \(\$script:showingError\) \{ return \}') $true

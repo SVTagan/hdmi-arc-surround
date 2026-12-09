@@ -51,7 +51,7 @@ No changes to the video connection topology are required.
 | Audio system | Dolby Digital 5.1 decoding |
 | Administrator privileges | Audio driver installation and removal |
 
-AC3 transmission depends on the graphics card, audio driver, television, receiver and hardware configuration.
+AC3 transmission depends on the graphics card, audio driver, television, receiver and hardware configuration. On some televisions, Bypass mode does not expose AC3 support to an external HDMI source. In that case, select Dolby Digital in the television's digital audio output settings.
 
 ## Audio parameters
 

@@ -87,6 +87,27 @@ function Set-LocalStartup {
     }
 }
 
+# Keep the existing output validity gate; classify the reason for a refusal.
+function Get-SavedOutputState {
+    param([string]$Id,[AllowEmptyCollection()][object[]]$Inventory=@())
+    $outputs=@($Inventory | Where-Object Id -CEQ $Id)
+    if ($outputs.Count -ne 1) { return 'TrayHdmiUnavailable' }
+    $e=$outputs[0]
+    if ($e.State -ne 1 -or $e.Flow -ne 'Render' -or $e.VbCable -ne 'Other' -or
+        $e.ActivationHResult -ne '0x00000000') { return 'TrayHdmiUnavailable' }
+    if ($e.Ac3At48k.State -eq 'Unsupported') { return 'TrayAc3Unsupported' }
+    if (-not (Test-EncoderOutputStillValid $e $Inventory)) { return 'TrayAc3Unknown' }
+    'Ready'
+}
+
+function Get-TrayStartErrorMessage {
+    param($Messages,[string]$Reason)
+    if ($Reason -cin @('TrayHdmiUnavailable','TrayAc3Unsupported','TrayAc3Unknown')) {
+        return [string]$Messages.$Reason
+    }
+    $Messages.StartReconfigure+' '+$Reason
+}
+
 function Get-EncoderLaunchPlan {
     param([string]$Root,$Config)
     Assert-LocalInstallation $Root
@@ -101,10 +122,9 @@ function Get-EncoderLaunchPlan {
         Add-Type -Path (Join-Path $Root 'src\CaptureFormatPolicy.cs')
     }
     if ((Get-VbFormatPlan $pair).State -ne 'Ready') { throw 'Audio formats are not ready; run Configure.bat.' }
+    $outputState=Get-SavedOutputState $Config.audio.output.id $inventory
+    if ($outputState -ne 'Ready') { throw $outputState }
     $outputs=@($inventory | Where-Object Id -CEQ $Config.audio.output.id)
-    if ($outputs.Count -ne 1 -or -not (Test-EncoderOutputStillValid $outputs[0] $inventory)) {
-        throw 'Saved AC3 output unavailable; activate HDMI or run Configure.bat.'
-    }
     $native=New-EncoderConfigText $pair.Capture.Id $outputs[0].Id
     $path=Join-Path $dir 'hdmi-arc-surround.conf'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or [IO.File]::ReadAllText($path) -cne $native) {

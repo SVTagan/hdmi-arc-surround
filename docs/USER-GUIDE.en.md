@@ -86,7 +86,7 @@ Before installation and configuration:
 - Turn on the television and AV receiver.
 - Activate the HDMI input connected to the PC.
 - Enable HDMI ARC on the television and receiver.
-- Set the television's digital audio output to Dolby Digital or audio passthrough if available.
+- Set the television's digital audio output to Dolby Digital or audio passthrough if Windows confirms 48 kHz AC3 support in the selected mode. On some televisions, Bypass does not expose this support.
 - Verify that the receiver can accept Dolby Digital.
 
 Setting names depend on the manufacturer and model.
@@ -613,6 +613,8 @@ Check hardware status and the availability of the HDMI audio endpoint in Windows
 Run `Inspect-AudioEndpoints.ps1` if necessary.
 
 The presence of an ordinary stereo HDMI audio output does not establish AC3 support.
+
+If the saved HDMI output is active but `Ac3At48k` is `Unsupported`, check the television's digital audio output. In particular, change Bypass to Dolby Digital if Bypass does not expose AC3 support. Retry starting the encoder. Reconfiguration is not required if the audio endpoints have not changed.
 
 ### 12.2. Encoder running but no sound
 
