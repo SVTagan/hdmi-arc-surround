@@ -66,6 +66,7 @@
   "EncoderFailed": "Encoder startup was not verified. Check diagnostic output; no automatic retry.",
   "EncoderSignalPath": "Audio path: {0} (playback) -> {1} (capture) -> AC3 Encoder -> {2} (AC3 output).",
   "LocalNotAdmin": "Run setup as a regular user. Elevation is requested only for the driver.",
+  "LocalAsciiPath": "Choose an installation folder with ASCII characters only (no Cyrillic or other non-ASCII characters). Spaces are allowed. Example: D:\\Programs\\HDMI ARC Surround.",
   "LocalDestination": "Installation folder: {0}",
   "LocalConsent": "Configure the project in this folder? [y/N]",
   "LocalNotInstalled": "Extract the package into its own folder and run Install.bat.",

@@ -29,7 +29,7 @@ try {
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
         $PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) { throw $msg.Platform }
     if (Test-VbCableAdministrator) { throw $msg.LocalNotAdmin }
-    [void](Assert-PlainLocalDirectory $root)
+    [void](Assert-SupportedInstallationPath $root $msg.LocalAsciiPath)
     $marker=Join-Path $root '.hdmi-arc-install'
     if (-not (Test-Path -LiteralPath $marker -PathType Leaf) -or
         [IO.File]::ReadAllText($marker) -cne 'HDMI-ARC-SURROUND-LOCAL-1') { throw $msg.LocalNotInstalled }

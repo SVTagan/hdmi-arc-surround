@@ -19,6 +19,7 @@ try {
     if (-not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or
         $PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) { throw $msg.Platform }
     if (Test-VbCableAdministrator) { throw $msg.LocalNotAdmin }
+    [void](Assert-SupportedInstallationPath $root $msg.LocalAsciiPath)
     $encoderName=(Get-EncoderPackageSpec).Name
     if (-not (Test-Path -LiteralPath (Join-Path $root ('vendor\'+$encoderName)) -PathType Leaf)) {
         throw $msg.LocalEncoderMissing

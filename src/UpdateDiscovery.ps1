@@ -156,7 +156,7 @@ function Get-UpdateLocalItem {
         $current=Join-Path $current $parts[$i]
         try { $item=Get-Item -LiteralPath $current -Force -ErrorAction Stop }
         catch [System.Management.Automation.ItemNotFoundException] { return }
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Name -cne $parts[$i] -or
             ($i -lt $parts.Length-1 -and -not $item.PSIsContainer) -or
             ($i -eq $parts.Length-1 -and $item.PSIsContainer)) { throw "Unexpected local update path: $Path" }
     }
@@ -168,7 +168,7 @@ function Get-UpdateFilePlan {
     Assert-UpdateManifest $Previous
     Assert-UpdateManifest $Target
     if ((Get-UpdateVersion $Target.version) -le (Get-UpdateVersion $Previous.version)) { throw 'Update must advance the installed version.' }
-    $Root=Assert-DedicatedInstallationDirectory $Root
+    $Root=Assert-SupportedInstallationPath $Root
     Assert-LocalInstallation $Root
     $meta=Get-UpdateLocalItem $Root '.installed-files'
     if (-not $meta -or $meta.Length -gt 64KB) { throw 'Installation file list missing or invalid.' }
@@ -234,7 +234,7 @@ function Get-UpdateFilePlan {
 
 function Get-UpdateCheck {
     param([string]$Root)
-    $Root=Assert-DedicatedInstallationDirectory $Root
+    $Root=Assert-SupportedInstallationPath $Root
     Assert-LocalInstallation $Root
     $item=Get-UpdateLocalItem $Root 'VERSION'
     if (-not $item -or $item.Length -gt 32) { throw 'Installed VERSION missing or invalid.' }
@@ -246,7 +246,12 @@ function Get-UpdateCheck {
     if ($baseline.Count -ne 1) { throw 'Published installed-version baseline unavailable.' }
     if (-not $target) {
         # An empty/missing or legacy baseline is not evidence that we are current.
-        [void](Read-UpdateReleaseManifest $baseline[0])
+        $previous=Read-UpdateReleaseManifest $baseline[0]
+        $versionFile=$previous.files | Where-Object path -CEQ 'VERSION'
+        if ($item.Length -ne $versionFile.size -or
+            (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash -ine $versionFile.sha256) {
+            throw 'Installed VERSION does not match the published baseline.'
+        }
         return [pscustomobject]@{State='NoUpdate';CurrentVersion=$current}
     }
     $previous=Read-UpdateReleaseManifest $baseline[0]

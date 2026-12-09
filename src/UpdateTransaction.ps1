@@ -35,11 +35,14 @@ function Get-PreparedUpdate {
     if ($Plan.State -cne 'Ready') { throw 'Update plan is not ready.' }
     Assert-UpdateTransactionManifests $Plan.PreviousManifest $Plan.TargetManifest
     $payloads=@{}
+    $clock=[Diagnostics.Stopwatch]::StartNew()
     foreach ($f in $Plan.Files) {
         if ($f.Action -cnotin @('Add','Replace')) { continue }
+        if ($clock.Elapsed.TotalMinutes -ge 5) { throw 'Update download time limit reached.' }
         $uri=Get-UpdatePayloadUri $Plan.Commit $f.Path
         $response=Invoke-UpdateHttp $uri ([Math]::Max(1,[int]$f.Size)) -Payload
         Assert-UpdatePayloadBytes $f $response.Bytes
+        if ($clock.Elapsed.TotalMinutes -ge 5) { throw 'Update download time limit reached.' }
         $payloads[$f.Path]=$response.Bytes
     }
     [pscustomobject]@{Previous=$Plan.PreviousManifest;Target=$Plan.TargetManifest;Signature=(Get-UpdatePlanSignature $Plan);Payloads=$payloads}
@@ -142,6 +145,7 @@ function Get-UpdateProtectedState([string]$Root) {
 function Assert-UpdateApplyEnvironment([string]$Root,$Previous) {
     if (Test-VbCableAdministrator) { throw 'Run the updater without administrator rights.' }
     [void](Assert-RecoveryRoot $Root)
+    [void](Assert-SupportedInstallationPath $Root)
     Assert-NoPendingUpdate $Root
     if (Get-RecoveryPlainItem (Join-Path $Root '.restart-pending')) { throw 'Complete pending Windows restart before updating.' }
     if (@(Get-Process -Name engine -ErrorAction SilentlyContinue).Count) { throw 'Stop the encoder before updating.' }

@@ -54,6 +54,15 @@ function Assert-PlainLocalDirectory {
     $item.FullName
 }
 
+# Windows and all bundled third-party components must agree on the path.
+# Restrict installation, not general package-build or removal operations.
+function Assert-SupportedInstallationPath {
+    param([string]$Root,[string]$Message='Choose an installation path containing only ASCII characters (spaces are allowed).')
+    $path=Assert-DedicatedInstallationDirectory $Root
+    if ($path -match '[^\x20-\x7e]') { throw $Message }
+    $path
+}
+
 function Assert-DedicatedInstallationDirectory {
     param([string]$Root)
     $path=Assert-PlainLocalDirectory $Root
@@ -127,7 +136,7 @@ function Assert-PublicPackageZip {
 # The unpacked folder itself is the installation directory.
 function Initialize-LocalInstallation {
     param([string]$Root,[ValidateSet('ru','en')][string]$Language)
-    $Root=Assert-DedicatedInstallationDirectory $Root
+    $Root=Assert-SupportedInstallationPath $Root
     $all=@(Get-PlainDirectoryItems $Root)
     Assert-LocalPackageArchives $Root
     $marker=Join-Path $Root '.hdmi-arc-install'

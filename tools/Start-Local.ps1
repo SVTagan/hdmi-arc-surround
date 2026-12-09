@@ -19,8 +19,6 @@ try {
 . (Join-Path $root 'src\AudioFormatAssessment.ps1')
 . (Join-Path $root 'src\AudioConfiguration.ps1')
 . (Join-Path $root 'src\TraySupport.ps1')
-. (Join-Path $root 'src\UpdateManifest.ps1')
-. (Join-Path $root 'src\UpdateTransaction.ps1')
 . (Join-Path $root 'src\UpdateUi.ps1')
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 $lock=$null
@@ -247,7 +245,13 @@ function Start-TrayUpdateWorker {
                 foreach ($name in @('LocalPackage','Encoder','VbCableSetup','ProjectConfig','UpdateManifest','UpdateDiscovery','UpdateTransaction')) {
                     . (Join-Path $Root ('src\'+$name+'.ps1'))
                 }
-                $value=if ($Phase -ceq 'Checking') { Get-UpdateCheck $Root } else { Get-PreparedUpdate $Plan }
+                $value=if ($Phase -ceq 'Checking') {
+                    $check=Get-UpdateCheck $Root
+                    if ($check.State -ceq 'Ready') {
+                        Assert-UpdateTransactionManifests $check.PreviousManifest $check.TargetManifest
+                    }
+                    $check
+                } else { Get-PreparedUpdate $Plan }
                 [pscustomobject]@{Value=$value;ErrorMessage=$null}
             } catch { [pscustomobject]@{Value=$null;ErrorMessage=$_.Exception.Message} }
         }).ToString()).AddArgument($root).AddArgument($Phase).AddArgument($Plan)
@@ -307,6 +311,10 @@ function Complete-TrayUpdate {
             if ($phase -cne 'Downloading' -or -not $value.Previous -or -not $value.Target -or $value.Payloads -isnot [hashtable]) {
                 throw 'Invalid prepared update.'
             }
+            # Import the validation/serialization dependencies only for the
+            # handoff, not during normal tray startup.
+            . (Join-Path $root 'src\UpdateManifest.ps1')
+            . (Join-Path $root 'src\UpdateTransaction.ps1')
             if (-not (Stop-TrayForUpdate)) { Show-TrayError $script:msg.TrayUpdateStopFailed; return }
             $key='TrayUpdateHandoffFailed'
             Start-UpdateHandoff $root $Language $value
@@ -348,6 +356,7 @@ try {
     $config=Read-ProjectConfig $root
     $Language=if ($Language -eq 'auto') { $config.language } else { $Language }
     $script:msg=Get-Content -LiteralPath (Join-Path $root "locales\$Language.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    [void](Assert-SupportedInstallationPath $root $script:msg.LocalAsciiPath)
     Add-Type -Path (Join-Path $root 'src\OwnedEncoder.cs')
     Add-Type -Path (Join-Path $root 'src\TrayIcons.cs') -ReferencedAssemblies System.Drawing
     Add-Type -Path (Join-Path $root 'src\TrayMenu.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms

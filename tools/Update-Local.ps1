@@ -32,6 +32,7 @@ try {
     Write-Host "$($plan.CurrentVersion) -> $($plan.TargetVersion); payload: $($plan.DownloadBytes) bytes"
     if ($CheckOnly) { exit 0 }
     if ($plan.State -cne 'Ready') { throw 'Update has conflicts.' }
+    Assert-UpdateTransactionManifests $plan.PreviousManifest $plan.TargetManifest
     if ($PSCmdlet.ParameterSetName -ceq 'Offline') {
         Write-Host 'Offline mode trusts the manifests and SHA-256 values you obtained from official releases.'
     }

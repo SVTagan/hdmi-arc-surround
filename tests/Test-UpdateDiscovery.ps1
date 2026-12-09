@@ -50,6 +50,7 @@ $script:assetBad=$false
 $script:tagBad=$false
 $script:httpFail=$false
 $script:annotated=$true
+$script:onlyCurrent=$false
 function Invoke-UpdateHttp($Uri,$MaxBytes,[switch]$Asset) {
     $script:requests+= $Uri.AbsoluteUri
     if ($script:httpFail) { throw 'GitHub request failed (HTTP 429).' }
@@ -60,7 +61,7 @@ function Invoke-UpdateHttp($Uri,$MaxBytes,[switch]$Asset) {
         if ($script:assetBad) { $bytes[0]=0 }
         return [pscustomobject]@{Bytes=$bytes}
     }
-    if ($path -like '*/releases') { $body=ConvertTo-Json -InputObject @($rOld,$rNew,$rDraft) -Depth 8 -Compress }
+    if ($path -like '*/releases') { $items=if ($script:onlyCurrent) { @($rOld) } else { @($rOld,$rNew,$rDraft) }; $body=ConvertTo-Json -InputObject @($items) -Depth 8 -Compress }
     elseif ($path -like '*/git/ref/tags/v0.1.2') {
         $body=@{ref='refs/tags/v0.1.2';object=@{type='commit';sha=$old.commit}} | ConvertTo-Json -Depth 4 -Compress
     }
@@ -114,6 +115,12 @@ try {
     Assert-Equal 'download bytes only changed and missing' $plan.DownloadBytes $expected
     $after=@(Get-ChildItem -LiteralPath $base -File -Recurse -Force | ForEach-Object {"$($_.FullName):$((Get-FileHash -LiteralPath $_.FullName).Hash)"} | Sort-Object)
     Assert-Equal 'no installation file writes' (($before -join '|') -ceq ($after -join '|')) $true
+    $script:onlyCurrent=$true
+    Assert-Equal 'verified current version reports no update' (Get-UpdateCheck $base).State NoUpdate
+    [IO.File]::WriteAllText((Join-Path $base 'VERSION'),$old.version)
+    Assert-Rejected 'damaged VERSION not reported as current' { Get-UpdateCheck $base }
+    [IO.File]::WriteAllText((Join-Path $base 'VERSION'),($old.version+[char]10))
+    $script:onlyCurrent=$false
     [IO.File]::WriteAllText((Join-Path $base 'src\change.ps1'),'local edit')
     [IO.File]::WriteAllText((Join-Path $base 'src\new.ps1'),'foreign file')
     [IO.File]::WriteAllText((Join-Path $base 'src\remove.ps1'),'local edit')

@@ -40,7 +40,7 @@ $base=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-test-'+[Guid]::NewGuid().ToStr
 [void][IO.Directory]::CreateDirectory($base)
 try {
     $source=Join-Path $base 'source'
-    $parent=Join-Path $base ('target space '+[char]0x0416)
+    $parent=Join-Path $base 'target space'
     $fixture=Join-Path $base 'fixture'
     foreach ($folder in @($source,$parent,$fixture)) { [void][IO.Directory]::CreateDirectory($folder) }
     foreach ($name in (Get-LocalPackageFiles)) {
@@ -87,6 +87,19 @@ try {
     $refused=$false
     try { Assert-PublicPackageZip $unsafeZip } catch { $refused=$true }
     Assert-Equal 'ZIP containing encoder rejected' $refused $true
+    $unicode=Join-Path $base ('unsupported '+[char]0x0416)
+    [void][IO.Directory]::CreateDirectory($unicode)
+    Copy-LocalPackageFiles $source $unicode
+    $refused=$false
+    try { Initialize-LocalInstallation $unicode en } catch { $refused=$_.Exception.Message -like '*ASCII*' }
+    Assert-Equal 'non-ASCII installation refused' $refused $true
+    foreach ($name in @('.installed-files','.language','.hdmi-arc-install')) {
+        Assert-Equal "non-ASCII refusal creates no $name" (Test-Path -LiteralPath (Join-Path $unicode $name)) $false
+    }
+    $refused=$false
+    try { Assert-SupportedInstallationPath $unicode 'localized path warning' } catch { $refused=$_.Exception.Message -ceq 'localized path warning' }
+    Assert-Equal 'localized path warning used' $refused $true
+    Assert-Equal 'ASCII path containing spaces accepted' (Assert-SupportedInstallationPath $public) $public
     Initialize-LocalInstallation $public en
     Assert-Equal 'public install after user adds encoder' (Test-Path -LiteralPath (Join-Path $public '.hdmi-arc-install')) $true
     Assert-LocalRemovalScope $public
@@ -128,7 +141,7 @@ try {
     try { Assert-DedicatedInstallationDirectory ([IO.Path]::GetPathRoot($installed)) } catch { $refused=$true }
     Assert-Equal 'drive root rejected as installation' $refused $true
     Initialize-LocalInstallation $installed ru
-    Assert-Equal 'installed path with spaces and Unicode' $installed (Join-Path $parent 'Portable arbitrary name')
+    Assert-Equal 'installed path with spaces' $installed (Join-Path $parent 'Portable arbitrary name')
     Assert-Equal 'marker installed' ([IO.File]::ReadAllText((Join-Path $installed '.hdmi-arc-install'))) 'HDMI-ARC-SURROUND-LOCAL-1'
     Assert-Equal 'chosen language persisted' (Get-LocalLanguage $installed auto) ru
     Assert-Equal 'script copied' (Test-Path -LiteralPath (Join-Path $installed 'src\AudioConfiguration.ps1')) $true
