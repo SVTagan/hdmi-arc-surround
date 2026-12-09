@@ -138,7 +138,7 @@ try {
     $apply=[Text.Encoding]::UTF8.GetString($map['tools/Apply-Update.ps1'])
     $line='    [void][Windows.Forms.MessageBox]::Show($Text,''HDMI ARC Surround'',[Windows.Forms.MessageBoxButtons]::OK,$Icon)'
     if (-not $apply.Contains($line)) { throw 'Apply UI boundary changed.' }
-    $apply=$apply.Replace($line,'    [IO.File]::AppendAllText((Join-Path $env:HDMI_E2E_FEED ''result.txt''),($Icon.ToString()+'':''+$Text+[Environment]::NewLine))')
+    $apply=$apply.Replace($line,'    [IO.File]::AppendAllText((Join-Path $env:HDMI_E2E_FEED ''result.txt''),(([int]$Icon).ToString()+'':''+$Text+[Environment]::NewLine))')
     $map['tools/Apply-Update.ps1']=Get-Bytes $apply
     # Safe stand-in for the tray executable, compiled by the actual launcher
     # builder and restarted by the actual Apply-Update.ps1 code.
@@ -266,7 +266,7 @@ internal static class FixtureLauncher {
         Complete-FixtureProcess (Start-FixtureProcess $senderPath $base)
         Wait-FixtureFile (Join-Path $feed 'restart.txt')
         $result=[IO.File]::ReadAllText((Join-Path $feed 'result.txt'))
-        if ($result -notmatch 'Information:' -or $result -match 'Warning:') { throw "Unexpected apply result: $result" }
+        if ($result -notmatch '(?m)^64:' -or $result -match '(?m)^48:') { throw "Unexpected apply result: $result" }
         Assert-Equal 'updated launcher actually restarted' ([IO.File]::ReadAllText((Join-Path $feed 'restart.txt'))) $ExpectedRestart
         $plan=ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $feed 'plan.json')))
         Assert-Equal 'end-to-end selected target' $plan.TargetVersion $New.version
