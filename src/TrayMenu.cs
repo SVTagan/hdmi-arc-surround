@@ -57,35 +57,6 @@ namespace HdmiArcSurround
         public void SetGlyph(ToolStripMenuItem item,string glyph)
         {
             item.Tag=glyph;
-            item.Paint+=(sender,e)=>{
-                var m=(ToolStripMenuItem)sender;
-                string symbol=(string)m.Tag;
-                if(symbol=="Toggle" && !m.Checked) return;
-                Color ink=m.Enabled?painter.Foreground:painter.Muted;
-                if(painter.HighContrast && m.Enabled && m.Selected) ink=SystemColors.HighlightText;
-                var g=e.Graphics;
-                var saved=g.Save();
-                try {
-                    g.SmoothingMode=SmoothingMode.AntiAlias;
-                    g.TranslateTransform(8,(m.Height-16)/2f);
-                    using(var p=new Pen(ink,1.5f)) {
-                        p.StartCap=LineCap.Round; p.EndCap=LineCap.Round; p.LineJoin=LineJoin.Round;
-                        switch(symbol) {
-                            case "Play": g.DrawPolygon(p,new[]{new Point(4,2),new Point(13,8),new Point(4,14)}); break;
-                            case "Stop": g.DrawRectangle(p,3,3,10,10); break;
-                            case "Toggle": g.DrawLines(p,new[]{new Point(2,8),new Point(6,12),new Point(14,4)}); break;
-                            case "Settings":
-                                g.DrawEllipse(p,3,3,10,10); g.DrawEllipse(p,6,6,4,4);
-                                g.DrawLine(p,8,1,8,3); g.DrawLine(p,8,13,8,15);
-                                g.DrawLine(p,1,8,3,8); g.DrawLine(p,13,8,15,8); break;
-                            case "Log": g.DrawRectangle(p,3,1,10,14); g.DrawLine(p,5,5,11,5); g.DrawLine(p,5,8,11,8); g.DrawLine(p,5,11,9,11); break;
-                            case "Exit":
-                                g.DrawLines(p,new[]{new Point(7,2),new Point(2,2),new Point(2,14),new Point(7,14)});
-                                g.DrawLine(p,6,8,14,8); g.DrawLines(p,new[]{new Point(11,5),new Point(14,8),new Point(11,11)}); break;
-                        }
-                    }
-                } finally { g.Restore(saved); }
-            };
         }
         public void ApplyTheme()
         {
@@ -148,6 +119,41 @@ namespace HdmiArcSurround
             e.TextColor=e.Item.Enabled || (string)e.Item.Tag=="Title"?Foreground:Muted;
             if(HighContrast && e.Item.Enabled && e.Item.Selected) e.TextColor=SystemColors.HighlightText;
             base.OnRenderItemText(e);
+            var m=e.Item as ToolStripMenuItem;
+            if(m!=null) DrawGlyph(m,e);
+        }
+        // Use the same vertical layout rectangle as the native text renderer.
+        internal static float GlyphTop(Rectangle textBounds)
+        { return textBounds.Y+(textBounds.Height-16)/2f; }
+        private void DrawGlyph(ToolStripMenuItem m,ToolStripItemTextRenderEventArgs e)
+        {
+            string symbol=(string)m.Tag;
+            if(symbol=="Toggle" && !m.Checked) return;
+            if(symbol!="Play" && symbol!="Stop" && symbol!="Toggle" && symbol!="Settings" && symbol!="Log" && symbol!="Exit") return;
+            Color ink=m.Enabled?Foreground:Muted;
+            if(HighContrast && m.Enabled && m.Selected) ink=SystemColors.HighlightText;
+            var g=e.Graphics;
+            var saved=g.Save();
+            try {
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                g.TranslateTransform(8,GlyphTop(e.TextRectangle));
+                using(var p=new Pen(ink,1.5f)) {
+                    p.StartCap=LineCap.Round; p.EndCap=LineCap.Round; p.LineJoin=LineJoin.Round;
+                    switch(symbol) {
+                        case "Play": g.DrawPolygon(p,new[]{new Point(4,2),new Point(13,8),new Point(4,14)}); break;
+                        case "Stop": g.DrawRectangle(p,3,3,10,10); break;
+                        case "Toggle": g.DrawLines(p,new[]{new Point(2,8),new Point(6,12),new Point(14,4)}); break;
+                        case "Settings":
+                            g.DrawEllipse(p,3,3,10,10); g.DrawEllipse(p,6,6,4,4);
+                            g.DrawLine(p,8,1,8,3); g.DrawLine(p,8,13,8,15);
+                            g.DrawLine(p,1,8,3,8); g.DrawLine(p,13,8,15,8); break;
+                        case "Log": g.DrawRectangle(p,3,1,10,14); g.DrawLine(p,5,5,11,5); g.DrawLine(p,5,8,11,8); g.DrawLine(p,5,11,9,11); break;
+                        case "Exit":
+                            g.DrawLines(p,new[]{new Point(7,2),new Point(2,2),new Point(2,14),new Point(7,14)});
+                            g.DrawLine(p,6,8,14,8); g.DrawLines(p,new[]{new Point(11,5),new Point(14,8),new Point(11,11)}); break;
+                    }
+                }
+            } finally { g.Restore(saved); }
         }
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) {}
         protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) {}

@@ -66,6 +66,11 @@ try {
     $menu.ApplyTheme()
     Assert-Equal 'menu item retained' $item.Tag Play
     Assert-Equal 'no separate check margin' $menu.ShowCheckMargin $false
+    $rendererType=$menu.Renderer.GetType()
+    $glyphTop=$rendererType.GetMethod('GlyphTop',[Reflection.BindingFlags]'Static,NonPublic')
+    foreach ($bounds in @([Drawing.Rectangle]::new(30,0,120,18),[Drawing.Rectangle]::new(30,4,120,20),[Drawing.Rectangle]::new(30,9,120,24))) {
+        Assert-Equal 'glyph center follows text bounds' ($glyphTop.Invoke($null,@($bounds))+8) ($bounds.Y+$bounds.Height/2.0)
+    }
 } finally { $menu.Dispose() }
 $source=Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\tools\Start-Local.ps1') -Raw
 Assert-Equal 'no left click override' ($source -match 'Add_MouseClick') $false
@@ -125,7 +130,7 @@ function Update-TrayMenu {
 }
 function Show-TrayError($Message) {
     $script:warningCount++
-    if ($script:warningCount -gt 3) { throw 'Reentrant warning loop.' }
+    if ($script:warningCount -gt 8) { throw 'Reentrant warning loop.' }
     $script:lastWarning=$Message
     Assert-Equal 'menu restored before warning' $script:menuUpdates $script:warningCount
     Complete-TrayPreflight
@@ -149,3 +154,34 @@ Assert-Equal 'retry and EndInvoke failure warn once' $script:warningCount 2
 Invoke-FailedPreflightFixture 'Write-Error "fixture stream failure"'
 Assert-Equal 'worker stream failure warns once' $script:warningCount 3
 Assert-Equal 'modal warning guard present' ($source -match 'if \(\$script:showingError\) \{ return \}') $true
+
+
+# Regression for the actual worker's catch path (rather than a pre-made result).
+$workerAst=$ast.Find({param($n) $n -is [System.Management.Automation.Language.ScriptBlockExpressionAst] -and $n.Extent.Text.Contains('param([string]$Root)') -and $n.Extent.Text.Contains('Read-ProjectConfig $Root')},$true)
+Assert-Equal 'real preflight worker found' ($null -ne $workerAst) $true
+$fixture=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-preflight-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory((Join-Path $fixture 'src'))
+try {
+    foreach ($name in @('VbCableSetup','Encoder','LocalPackage','ProjectConfig','VbCable','AudioEndpoints','AudioFormatAssessment','AudioConfiguration','TraySupport')) {
+        [IO.File]::WriteAllText((Join-Path $fixture ('src\'+$name+'.ps1')),'')
+    }
+    [IO.File]::WriteAllText((Join-Path $fixture 'src\ProjectConfig.ps1'),'function Read-ProjectConfig { param($Root) [pscustomobject]@{runtime=@{logging=$true}} }')
+    [IO.File]::WriteAllText((Join-Path $fixture 'src\TraySupport.ps1'),'function Get-EncoderLaunchPlan { param($Root,$Config) throw "TrayAc3Unsupported" }')
+    $worker=[PowerShell]::Create()
+    [void]$worker.AddScript($workerAst.ScriptBlock.Extent.Text.Trim().TrimStart('{').TrimEnd('}')).AddArgument($fixture)
+    $script:preflight=$worker
+    $script:pending=$worker.BeginInvoke()
+    if (-not $script:pending.AsyncWaitHandle.WaitOne(15000)) { $worker.Dispose(); throw 'Fixture timeout.' }
+    Complete-TrayPreflight
+    Assert-Equal 'actual worker caught AC3 refusal warns once' $script:warningCount 4
+    Assert-Equal 'actual worker caught AC3 refusal localized' $script:lastWarning $script:msg.TrayAc3Unsupported
+} finally { Remove-Item -LiteralPath $fixture -Recurse -Force }
+Invoke-FailedPreflightFixture 'Write-Error "caught error marker" -ErrorAction Continue; [pscustomobject]@{Plan=$null;Logging=$false;ErrorMessage="TrayAc3Unsupported"}'
+Assert-Equal 'explicit failure with HadErrors warns once' $script:warningCount 5
+Assert-Equal 'HadErrors does not mask explicit refusal' $script:lastWarning $script:msg.TrayAc3Unsupported
+Invoke-FailedPreflightFixture ''
+Assert-Equal 'empty result warns once' $script:warningCount 6
+Assert-Equal 'empty result has useful detail' ($script:lastWarning -match 'count=0') $true
+Invoke-FailedPreflightFixture '1;2'
+Assert-Equal 'multiple results rejected' $script:warningCount 7
+Assert-Equal 'multiple results have useful detail' ($script:lastWarning -match 'count=2') $true

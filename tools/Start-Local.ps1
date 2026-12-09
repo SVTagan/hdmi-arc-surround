@@ -125,12 +125,21 @@ function Complete-TrayPreflight {
     $failure=$null
     try {
         $result=@($worker.EndInvoke($pending))
-        if ($worker.HadErrors -or $result.Count -ne 1) {
-            throw ('Encoder checks failed: '+($worker.Streams.Error -join '; '))
-        }
-        if ($result[0].ErrorMessage) {
+        # A caught terminating error can set HadErrors even when the error
+        # stream is empty. A single explicit failure is never a launch plan.
+        if ($result.Count -eq 1 -and $result[0].ErrorMessage -is [string] -and
+            $result[0].ErrorMessage -and $null -eq $result[0].Plan) {
             $failure=Get-TrayStartErrorMessage $script:msg $result[0].ErrorMessage
             return
+        }
+        if ($worker.HadErrors -or $result.Count -ne 1 -or
+            -not $result[0].Plan -or $result[0].ErrorMessage -or
+            $result[0].Logging -isnot [bool]) {
+            $detail=($worker.Streams.Error -join '; ')
+            if (-not $detail) {
+                $detail="Invalid preflight result (count=$($result.Count), HadErrors=$($worker.HadErrors), state=$($worker.InvocationStateInfo.State))."
+            }
+            throw ('Encoder checks failed: '+$detail)
         }
         $plan=$result[0].Plan
         $script:keepLog=$result[0].Logging
@@ -163,11 +172,11 @@ function Start-TrayEncoder {
         [void]$script:preflight.AddScript(({
             param([string]$Root)
             $ErrorActionPreference='Stop'
-            foreach ($name in @('VbCableSetup','Encoder','LocalPackage','ProjectConfig','VbCable',
-                    'AudioEndpoints','AudioFormatAssessment','AudioConfiguration','TraySupport')) {
-                . (Join-Path $Root ('src\'+$name+'.ps1'))
-            }
             try {
+                foreach ($name in @('VbCableSetup','Encoder','LocalPackage','ProjectConfig','VbCable',
+                        'AudioEndpoints','AudioFormatAssessment','AudioConfiguration','TraySupport')) {
+                    . (Join-Path $Root ('src\'+$name+'.ps1'))
+                }
                 $config=Read-ProjectConfig $Root
                 [pscustomobject]@{Plan=(Get-EncoderLaunchPlan $Root $config);Logging=$config.runtime.logging;ErrorMessage=$null}
             } catch {

@@ -1,11 +1,11 @@
 name: Build and publish release
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - VERSION
-      - '.github/release-notes/v*.md'
+    inputs:
+      version:
+        description: 'Owner-approved version to publish (must match VERSION)'
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -30,10 +30,13 @@ jobs:
           persist-credentials: false
       - name: Build verified public ZIP and checksum
         shell: powershell
+        env:
+          APPROVED_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = [IO.File]::ReadAllText((Join-Path $PWD 'VERSION')).Trim()
           if ($version -notmatch '^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected a 0.x.y pre-release version.' }
+          if ($version -cne $env:APPROVED_VERSION) { throw 'Approved version does not match VERSION.' }
           $tag = 'v' + $version
           $notes = Join-Path $PWD ('.github\release-notes\' + $tag + '.md')
           if (-not (Test-Path -LiteralPath $notes -PathType Leaf)) { throw 'Versioned release notes not found.' }
