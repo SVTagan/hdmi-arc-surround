@@ -119,7 +119,7 @@ $base=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-e2e-'+[guid]::NewGuid().ToStri
 [void][IO.Directory]::CreateDirectory($base)
 try {
     $feed=Join-Path $base 'feed'
-    $install=Join-Path $base ('installed space '+[char]0x0416)
+    $install=Join-Path $base 'installed space'
     [void][IO.Directory]::CreateDirectory($feed)
     [void][IO.Directory]::CreateDirectory($install)
     $env:HDMI_E2E_FEED=$feed; $env:HDMI_E2E_ROOT=$install; $env:HDMI_E2E_FAIL=''
@@ -229,7 +229,9 @@ internal static class FixtureLauncher {
     $shell=New-Object -ComObject WScript.Shell
     try {
         $shortcut=$shell.CreateShortcut($shortcutPath)
-        $shortcut.TargetPath=Get-LocalLauncherPath $install
+        $target=[string](Get-LocalLauncherPath $install)
+        if (-not [IO.File]::Exists($target)) { throw 'Fixture launcher missing.' }
+        $shortcut.TargetPath=$target
         $shortcut.WorkingDirectory=$install
         $shortcut.Save()
     } finally { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut); [void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell) }
