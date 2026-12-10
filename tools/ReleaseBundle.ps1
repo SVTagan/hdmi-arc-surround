@@ -93,6 +93,7 @@ function Send-ReleaseAsset([string]$Repository,[long]$ReleaseId,[string]$Directo
     if ($Repository -cne 'SVTagan/hdmi-arc-surround' -or -not $env:GH_TOKEN -or $ReleaseId -lt 1 -or $Asset.name -cnotmatch '^[A-Za-z0-9_.-]+\z') { throw 'Invalid release upload identity.' }
     $url="https://uploads.github.com/repos/$Repository/releases/$ReleaseId/assets?name="+[uri]::EscapeDataString($Asset.name)
     $headers=@{Authorization=('Bearer '+$env:GH_TOKEN);Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28'}
+    [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
     $reply=Invoke-WebRequest -UseBasicParsing -Method Post -Uri $url -Headers $headers -ContentType 'application/octet-stream' -InFile (Join-Path $Directory $Asset.name) -MaximumRedirection 0 -TimeoutSec 90 -ErrorAction Stop
     if ([int]$reply.StatusCode -ne 201) { throw 'Release asset upload failed.' }
     $reply.Content | ConvertFrom-Json -ErrorAction Stop

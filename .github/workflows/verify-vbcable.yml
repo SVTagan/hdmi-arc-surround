@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/verify-vbcable.yml'
+      - 'tests/Test-UpdateLiveTransport.ps1'
+      - 'VERSION'
 permissions:
   contents: read
 jobs:
