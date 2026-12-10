@@ -113,6 +113,8 @@ Do not use:
 - symbolic links or junctions;
 - directories whose contents can be modified by other untrusted users.
 
+The full installation path must contain printable ASCII characters only; spaces are allowed. Cyrillic and other non-ASCII characters in the installation path are not supported.
+
 Installation takes place in situ. The extracted directory is the permanent application directory.
 
 The public ZIP package contains the original VB-CABLE Pack46, but not Virtual AC3 Encoder or its libraries. Before installation, obtain the original `virtual-ac3-encoder-0.1.5-win64.zip` from the [upstream release page](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place it unextracted in the `vendor` directory of the extracted package. Installation then requires no internet connection.
@@ -347,6 +349,7 @@ Open the menu by right-clicking the tray icon.
 | Start encoder automatically | Start the encoder when the application opens |
 | Settings | Open `config.json` |
 | Log | Open the encoder log |
+| Check for updates | Check for and install an update on demand |
 | Stop and exit | Stop the encoder and exit the application |
 
 The menu follows the Windows system color scheme.
@@ -780,17 +783,29 @@ Do not disable uninstaller safeguards.
 
 ## 14. Updating and relocation
 
-Automatic updates are not implemented.
+### 14.1. Updating from the tray
 
-Do not extract a new version over a running instance without a dedicated update procedure.
+Available starting with 0.1.2 for installations from official immutable releases with an update manifest.
 
-Before changing versions, retain the required configuration and log outside the application directory.
+1. Select “Check for updates”.
+2. Review the installed and available versions, file counts and download size. Pre-releases are included.
+3. Confirm the update. The encoder can continue running during the check and download.
+4. After downloading, the application gracefully stops the encoder, exits, applies verified files and reports the result.
+5. Close the success dialog. The application restarts; encoder startup follows the saved preference.
 
-If no specific update procedure is available, remove the application while retaining VB-CABLE, then install the new version.
+No PowerShell commands, driver reinstallation or administrator credentials are required. Configuration, language, startup preferences and third-party components are retained. The log is retained during update shutdown; normal log replacement still applies at subsequent encoder startup.
 
-When relocating the application, note that the Startup shortcut contains an absolute path to the windowed launcher.
+Checks are on demand only, without background network polling. The updater uses official GitHub releases, their manifests, SHA-256 and files pinned to a specific commit. Incompatibility, local modifications or download errors may block updating. Do not bypass checks or manually replace files. Third-party component version changes require a separate procedure.
 
-Disable automatic startup, close the application, and install it in the new directory, followed by configuration.
+### 14.2. Recovery
+
+If an update is interrupted and recovery is required, close all application instances and run `Recover-Update.bat` without elevation. Recovery requires no network connection. Do not manually delete `.update-transaction` or its backups. If recovery fails, retain the directory and report the error through Issues. Do not attempt to run partially replaced application files.
+
+### 14.3. Upgrading legacy versions and relocation
+
+Versions 0.1.0 and 0.1.1 do not support this mechanism. Disable automatic startup in the old version, close it, retain necessary data outside the application directory, and install the new version normally into a separate directory. A healthy VB-CABLE driver does not need reinstallation. Do not extract the new package over the old one.
+
+When relocating, remember that the Startup shortcut uses an absolute path. Disable automatic startup, close the application, and install and configure it in the new supported directory.
 
 ## 15. Local package build
 

@@ -35,6 +35,7 @@ No changes to the video connection topology are required.
 - Independent automatic encoder startup.
 - JSON configuration.
 - Encoder log.
+- On-demand application updates from the system tray, preserving settings.
 - Russian and English interfaces.
 - Offline installation after obtaining the required archives.
 - Application removal with optional VB-CABLE removal.
@@ -70,7 +71,7 @@ The application is not intended to convert stereo audio into artificial surround
 ## Installation
 
 1. Download `HDMI-ARC-Surround-<version>-win64.zip` from Assets on the [Releases](https://github.com/SVTagan/hdmi-arc-surround/releases) page. Do not use the automatically generated Source code archives for installation.
-2. Extract it into a dedicated directory on a local disk.
+2. Extract it into a dedicated directory on a local fixed drive. Use ASCII characters only in the full path (spaces are allowed), e.g. `D:\Programs\HDMI ARC Surround`.
 3. Download [Virtual AC3 Encoder 0.1.5](https://github.com/strepto42/virtual-ac3-encoder/releases/tag/v0.1.5) and place `virtual-ac3-encoder-0.1.5-win64.zip` unextracted in the `vendor` directory (unless already included in a locally assembled package).
 4. Run `Install.bat` without elevation.
 5. Select the interface language.
@@ -107,6 +108,7 @@ The application does not automatically change the system default audio output.
 | `Configure.bat` | Reconfiguration |
 | `Start.bat` | Launch application |
 | `Uninstall.bat` | Remove application |
+| `Recover-Update.bat` | Recover an interrupted update |
 
 Control the running application through its system tray context menu.
 
@@ -117,6 +119,12 @@ Three main encoder states (startup animation shown schematically):
 ![Gray — stopped, amber — starting, green — running](assets/encoder-states.en.svg)
 
 See the [user guide](docs/USER-GUIDE.en.md) for detailed instructions.
+
+## Updates
+
+Starting with 0.1.2, select “Check for updates” in the tray menu. The application checks published immutable GitHub releases and displays the version and download size. After confirmation, only required files are downloaded. The encoder stops gracefully, the application updates and restarts. Settings are retained; the driver and third-party encoder are not updated by this mechanism. Encoder startup follows the saved preference.
+
+Versions 0.1.0 and 0.1.1 require a one-time normal installation of the new version into a dedicated directory. Do not extract the package over the old installation. If an update is interrupted, follow the application's instructions and run `Recover-Update.bat` without elevation if needed. See [updating and relocation](docs/USER-GUIDE.en.md#14-updating-and-relocation).
 
 ## Limitations
 

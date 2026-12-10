@@ -1,5 +1,31 @@
 # История изменений / Changelog
 
+## 0.1.2 — 2026-12-10
+
+### Возможности и исправления
+
+- Ручная проверка и установка обновлений через меню трея; загрузка только необходимых файлов, автоматический перезапуск приложения.
+- Проверка неизменяемых релизов GitHub, манифестов, SHA-256 и совместимости.
+- Транзакционная замена файлов, резервные копии, откат и автономное восстановление.
+- Сохранение конфигурации и сторонних компонентов; отказ при конфликтах локальных файлов.
+- Явное ограничение пути установки символами ASCII (пробелы допустимы).
+- Исправления предварительной проверки запуска энкодера и уточнение сообщений после 0.1.1.
+
+Для перехода с 0.1.0/0.1.1 требуется обычная установка. Версии VB-CABLE и Virtual AC3 Encoder не изменены.
+
+### Features and fixes (English)
+
+- On-demand tray updates, changed-file downloads and application restart.
+- Immutable GitHub release, manifest, SHA-256 and compatibility verification.
+- Transactional file replacement, backups, rollback and offline recovery.
+- Retained configuration and third-party components; refusal on local file conflicts.
+- Explicit ASCII-only installation paths (spaces allowed).
+- Encoder preflight refinements since 0.1.1.
+
+A normal installation is required when upgrading from 0.1.0/0.1.1. VB-CABLE and Virtual AC3 Encoder versions remain unchanged.
+
+---
+
 ## 0.1.1 — 2026-12-09
 
 ### Исправления
