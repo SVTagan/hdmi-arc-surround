@@ -271,7 +271,7 @@ function Start-TrayUpdate {
     catch {
         $script:updatePhase=$null
         Update-TrayMenu
-        Show-TrayError ($script:msg.TrayUpdateCheckFailed -f $_.Exception.Message)
+        Show-TrayError ($script:msg.TrayUpdateCheckFailed -f (Get-UpdateErrorText $script:msg $_.Exception.Message))
     }
 }
 function Exit-TrayForUpdate { [Windows.Forms.Application]::ExitThread() }
@@ -321,7 +321,7 @@ function Complete-TrayUpdate {
             $script:updateHandoff=$true
             Exit-TrayForUpdate
         }
-    } catch { $failure=$script:msg.$key -f $_.Exception.Message }
+    } catch { $failure=$script:msg.$key -f (Get-UpdateErrorText $script:msg $_.Exception.Message) }
     finally {
         if (-not $script:updateWorker -and -not $script:updateHandoff) {
             $script:updatePhase=$null
@@ -363,7 +363,7 @@ try {
     Refresh-TrayIcons
     try { Set-LocalStartup $root $config.runtime.start_with_windows } catch { Show-TrayError $_.Exception.Message }
     $menu=New-Object HdmiArcSurround.TrayMenu
-    $menu.AddHeader('HDMI ARC Surround',$script:msg.TrayStopped)
+    $menu.AddHeader((Get-TrayVersionHeader $root),$script:msg.TrayStopped)
     $status=$menu.Items[1]
     [void]$menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
     $startItem=$menu.Items.Add($script:msg.TrayStart)

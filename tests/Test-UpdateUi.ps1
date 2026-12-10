@@ -23,6 +23,26 @@ foreach ($lang in @('ru','en')) {
     $names=@($m.PSObject.Properties.Name | Where-Object { $_ -like 'TrayUpdate*' } | Sort-Object)
     if ($lang -eq 'ru') { $keys=$names } else { Assert-Equal 'update locale keys equal' ($names -join '|') ($keys -join '|') }
     foreach ($name in $names) { Assert-Equal "$lang $name nonempty" (-not [string]::IsNullOrWhiteSpace($m.$name)) $true }
+    foreach ($case in @(
+        @('GitHub request failed (HTTP 429).','TrayUpdateReasonRate'),
+        @('GitHub request failed (HTTP 404).','TrayUpdateReasonMissing'),
+        @('GitHub request failed (Timeout).','TrayUpdateReasonNetwork'),
+        @('Published immutable release required.','TrayUpdateReasonBaseline'),
+        @('Incompatible update: config_schema','TrayUpdateReasonCompatibility'),
+        @('Installed VERSION does not match the published baseline.','TrayUpdateReasonLocal'),
+        @('Update manifest asset digest mismatch.','TrayUpdateReasonIntegrity'),
+        @('Another application operation is active; update cancelled.','TrayUpdateReasonBusy'),
+        @('Complete pending Windows restart before updating.','TrayUpdateReasonReboot'),
+        @('Run the updater without administrator rights.','TrayUpdateReasonAdmin'),
+        @('unrecognized diagnostic','TrayUpdateReasonUnknown')
+    )) {
+        $diagnostic=Get-UpdateErrorText $m $case[0]
+        Assert-Equal "$lang diagnostic $($case[1])" ($diagnostic.Contains($m.($case[1])) -and $diagnostic.Contains($case[0])) $true
+    }
+    $conflict=[pscustomobject]@{Files=@([pscustomobject]@{Path='src/edit.ps1';Action='Conflict';Reason='LocalModification'},[pscustomobject]@{Path='src/foreign.ps1';Action='Conflict';Reason='UnownedFile'},[pscustomobject]@{Path='assets/foreign.svg';Action='Conflict';Reason='UnownedDirectory'})}
+    $diagnostic=Get-UpdateConflictText $m $conflict
+    Assert-Equal "$lang distinct conflict reasons" ($diagnostic.Contains($m.TrayUpdateConflictModified) -and $diagnostic.Contains($m.TrayUpdateConflictForeignFile) -and $diagnostic.Contains($m.TrayUpdateConflictForeignDirectory)) $true
+    Assert-Equal "$lang close wording" $m.TrayExit $(if ($lang -ceq 'ru') {'Остановить и закрыть'} else {'Stop and close'})
     $text=Get-UpdateDialogText $m $plan
     Assert-Equal "$lang confirmation shows version and prerelease" ($text.Contains('0.1.2') -and $text.Contains('0.1.4') -and $text.Contains($m.TrayUpdatePrerelease)) $true
     Assert-Equal "$lang confirmation shows payload KiB" ($text -match '2 (KiB|КиБ)') $true
@@ -30,6 +50,14 @@ foreach ($lang in @('ru','en')) {
     $text=Get-UpdateConflictText $m $conflicts
     Assert-Equal "$lang conflict list bounded" ($text.Contains('src/8') -and -not $text.Contains('src/9') -and $text.Contains(($m.TrayUpdateMore -f 2))) $true
 }
+Assert-Equal 'header reads installed version' (Get-TrayVersionHeader $root) ('HDMI ARC Surround '+[IO.File]::ReadAllText((Join-Path $root 'VERSION')).Trim())
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-header-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($temp)
+try {
+    Assert-Equal 'missing version does not block header' (Get-TrayVersionHeader $temp) 'HDMI ARC Surround'
+    [IO.File]::WriteAllText((Join-Path $temp 'VERSION'),'invalid version')
+    Assert-Equal 'invalid version does not block header' (Get-TrayVersionHeader $temp) 'HDMI ARC Surround'
+} finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 $script:msg=$m
 $script:updateWorker=$null; $script:updatePending=$null; $script:updatePhase=$null
 $script:updateHandoff=$false; $script:showingError=$false; $script:preflight=$null

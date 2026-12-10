@@ -56,15 +56,16 @@ if (-not $msg) {
     exit 1
 }
 if ($failure) {
+    $detail=if (Get-Command Get-UpdateErrorText -ErrorAction SilentlyContinue) { Get-UpdateErrorText $msg $failure } else { $failure }
     $key=if (Test-Path -LiteralPath (Join-Path $root '.update-transaction')) {'TrayUpdateRecoveryRequired'} else {'TrayUpdateApplyFailed'}
-    Show-UpdateResult ($msg.$key -f $failure) Warning
+    Show-UpdateResult ($msg.$key -f $detail) Warning
     exit 1
 }
 if ($result.CleanupWarning) {
-    Show-UpdateResult ($msg.TrayUpdateCleanupWarning -f $result.CleanupWarning) Warning
+    Show-UpdateResult ($msg.TrayUpdateCleanupWarning -f (Get-UpdateErrorText $msg $result.CleanupWarning)) Warning
 }
 Show-UpdateResult ($msg.TrayUpdateApplied -f $result.Version) Information
 try {
     Start-Process -FilePath (Join-Path $root 'HDMI ARC Surround.exe') -WorkingDirectory $root -ErrorAction Stop
-} catch { Show-UpdateResult ($msg.TrayUpdateRestartFailed -f $_.Exception.Message) Warning; exit 1 }
+} catch { Show-UpdateResult ($msg.TrayUpdateRestartFailed -f (Get-UpdateErrorText $msg $_.Exception.Message)) Warning; exit 1 }
 exit 0

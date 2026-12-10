@@ -1,5 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # On-demand tray update helpers; no periodic network requests.
+# Presentation only: preserve original diagnostics; no security decisions.
+function Get-UpdateErrorText($Messages,[string]$Detail) {
+    $key=switch -Regex ($Detail) {
+        'HTTP (403|429)\b' { 'TrayUpdateReasonRate'; break }
+        'HTTP 404\b' { 'TrayUpdateReasonMissing'; break }
+        'GitHub request failed|Update response limit exceeded|Update download time limit reached|Incomplete update response|Unexpected update redirect|Too many update redirects' { 'TrayUpdateReasonNetwork'; break }
+        'Published immutable release required|Published installed-version baseline unavailable|Release update manifest missing or ambiguous' { 'TrayUpdateReasonBaseline'; break }
+        'Incompatible update:|Recovery protocol change requires|Unsupported update version|Required update component missing|Too many changes for protocol' { 'TrayUpdateReasonCompatibility'; break }
+        'Installed VERSION|Installation file list|Unconfirmed installed|Ambiguous installation file list|Installed-file inventory|Recovery files must match|Update plan changed|Case-only path changes|File changed before replacement|Read-only update target' { 'TrayUpdateReasonLocal'; break }
+        'digest mismatch|hash or length mismatch|verification failed|manifest.*(mismatch|invalid|missing)|Invalid manifest|Noncanonical manifest|Invalid update asset metadata|tag identity mismatch|Invalid tag object SHA|Unexpected update URL|Unexpected asset redirect host|Invalid update response|Invalid GitHub object|Invalid release flags|Unexpected GitHub JSON response' { 'TrayUpdateReasonIntegrity'; break }
+        'Close HDMI ARC Surround|Another application operation is active|Stop the encoder before updating|Tray process did not exit' { 'TrayUpdateReasonBusy'; break }
+        'Complete pending Windows restart' { 'TrayUpdateReasonReboot'; break }
+        'Run the updater without administrator rights' { 'TrayUpdateReasonAdmin'; break }
+        default { 'TrayUpdateReasonUnknown' }
+    }
+    $Messages.TrayUpdateDiagnostic -f $Messages.$key,$Detail
+}
+function Get-TrayVersionHeader([string]$Root) {
+    # Display only; a bad version marker must not prevent ordinary audio use.
+    try {
+        $path=Join-Path $Root 'VERSION'
+        $item=Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.Length -le 32) {
+            $version=[IO.File]::ReadAllText($path).Trim()
+            if ($version -cmatch '^0\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\z') { return "HDMI ARC Surround $version" }
+        }
+    } catch {}
+    'HDMI ARC Surround'
+}
+
 function Get-UpdateDialogText($Messages,$Plan) {
     $count=@($Plan.Files | Where-Object Action -cin @('Add','Replace')).Count
     $remove=@($Plan.Files | Where-Object Action -ceq 'Remove').Count
@@ -8,8 +38,16 @@ function Get-UpdateDialogText($Messages,$Plan) {
     $Messages.TrayUpdateAvailable -f $Plan.CurrentVersion,$Plan.TargetVersion,$suffix,$count,$size,$remove
 }
 function Get-UpdateConflictText($Messages,$Plan) {
-    $paths=@($Plan.Files | Where-Object Action -ceq 'Conflict' | ForEach-Object Path)
-    $lines=@($paths | Select-Object -First 8)
+    $paths=@($Plan.Files | Where-Object Action -ceq 'Conflict')
+    $lines=@(foreach ($f in ($paths | Select-Object -First 8)) {
+        $reason=switch -CaseSensitive ($f.Reason) {
+            'LocalModification' { $Messages.TrayUpdateConflictModified }
+            'UnownedFile' { $Messages.TrayUpdateConflictForeignFile }
+            'UnownedDirectory' { $Messages.TrayUpdateConflictForeignDirectory }
+            default { $Messages.TrayUpdateConflictUnknown }
+        }
+        "$($f.Path) - $reason"
+    })
     if ($paths.Count -gt 8) { $lines+=($Messages.TrayUpdateMore -f ($paths.Count-8)) }
     $Messages.TrayUpdateConflicts -f ($lines -join [Environment]::NewLine)
 }
