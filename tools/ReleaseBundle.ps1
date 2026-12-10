@@ -80,6 +80,37 @@ function Get-RemoteRelease([string]$Repository,[string]$Tag) {
     }
     throw 'Release pagination limit reached.'
 }
+function New-ReleaseDraft([string]$Repository,[string]$Tag,[string]$Commit,[string]$Notes) {
+    $body=[ordered]@{tag_name=$Tag;target_commitish=$Commit;name=("HDMI ARC Surround "+$Tag.Substring(1));body=[IO.File]::ReadAllText($Notes);draft=$true;prerelease=$true;make_latest='false'}
+    $temp=Join-Path ([IO.Path]::GetTempPath()) ('hdmi-release-request-'+[guid]::NewGuid().ToString('N')+'.json')
+    try {
+        [IO.File]::WriteAllText($temp,($body | ConvertTo-Json -Depth 4 -Compress),[Text.UTF8Encoding]::new($false))
+        (Invoke-ReleaseGh @('api','--method','POST',"repos/$Repository/releases",'--input',$temp)) -join [char]10 | ConvertFrom-Json -ErrorAction Stop
+    } finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force } }
+}
+function Send-ReleaseAsset([string]$Repository,[long]$ReleaseId,[string]$Directory,$Asset) {
+    # Only the fixed GitHub uploads origin receives the workflow token.
+    if ($Repository -cne 'SVTagan/hdmi-arc-surround' -or -not $env:GH_TOKEN -or $ReleaseId -lt 1 -or $Asset.name -cnotmatch '^[A-Za-z0-9_.-]+\z') { throw 'Invalid release upload identity.' }
+    $url="https://uploads.github.com/repos/$Repository/releases/$ReleaseId/assets?name="+[uri]::EscapeDataString($Asset.name)
+    $headers=@{Authorization=('Bearer '+$env:GH_TOKEN);Accept='application/vnd.github+json';'X-GitHub-Api-Version'='2022-11-28'}
+    $reply=Invoke-WebRequest -UseBasicParsing -Method Post -Uri $url -Headers $headers -ContentType 'application/octet-stream' -InFile (Join-Path $Directory $Asset.name) -MaximumRedirection 0 -TimeoutSec 90 -ErrorAction Stop
+    if ([int]$reply.StatusCode -ne 201) { throw 'Release asset upload failed.' }
+    $reply.Content | ConvertFrom-Json -ErrorAction Stop
+}
+function Wait-VerifiedRelease([string]$Repository,[long]$Id,$Assets,[string]$Tag,[string]$Commit,[bool]$Draft) {
+    # GET only: bounded read-after-write retries, no repeated POST/PATCH/upload.
+    for ($attempt=0;$attempt -lt 5;$attempt++) {
+        try {
+            $release=(Invoke-ReleaseGh @('api',"repos/$Repository/releases/$Id")) -join [char]10 | ConvertFrom-Json -ErrorAction Stop
+            if ($release.id -ne $Id) { throw 'Remote release ID mismatch.' }
+            Assert-RemoteReleaseAssets $release $Assets $Tag $Commit $Draft
+            return $release
+        } catch {
+            if ($attempt -eq 4) { throw "Release $Id verification failed; inspect manually. $($_.Exception.Message)" }
+            Start-Sleep -Seconds 2
+        }
+    }
+}
 function Invoke-VerifiedReleasePublication {
     param([string]$Repository,[string]$Version,[string]$Commit,[string]$Directory,[string]$Notes,$Assets)
     if ($Repository -cne 'SVTagan/hdmi-arc-surround' -or $Commit -cnotmatch '^[0-9a-f]{40}\z') { throw 'Invalid publication identity.' }
@@ -89,18 +120,22 @@ function Invoke-VerifiedReleasePublication {
     $existing=& git ls-remote --exit-code --tags origin "refs/tags/$tag"
     if ($LASTEXITCODE -eq 0) { throw 'Release tag already exists; no overwrite.' }
     if ($LASTEXITCODE -ne 2) { throw 'Unable to verify tag availability.' }
-    $args=@('release','create',$tag,'--repo',$Repository,'--target',$Commit,'--title',"HDMI ARC Surround $Version",
-        '--notes-file',$Notes,'--draft','--prerelease','--latest=false')
-    foreach ($asset in $Assets) { $args+= (Join-Path $Directory $asset.name) }
-    [void](Invoke-ReleaseGh $args)
-    $draft=@(Get-RemoteRelease $Repository $tag)
-    if ($draft.Count -ne 1) { throw 'Created draft not found; inspect manually.' }
-    Assert-RemoteReleaseAssets $draft[0] $Assets $tag $Commit $true
-    # If verification fails, leave the draft for inspection; no delete/retry.
-    [void](Invoke-ReleaseGh @('release','edit',$tag,'--repo',$Repository,'--draft=false','--latest=false'))
-    $published=@(Get-RemoteRelease $Repository $tag)
-    if ($published.Count -ne 1) { throw 'Published release not found; inspect manually.' }
-    Assert-RemoteReleaseAssets $published[0] $Assets $tag $Commit $false
+    $draft=New-ReleaseDraft $Repository $tag $Commit $Notes
+    if (($draft.id -isnot [int] -and $draft.id -isnot [long]) -or $draft.id -lt 1) { throw 'Draft ID unavailable; inspect manually.' }
+    $id=[long]$draft.id
+    Write-Host "Created draft ID $id"
+    Assert-RemoteReleaseAssets $draft @() $tag $Commit $true
+    foreach ($asset in $Assets) {
+        $uploaded=Send-ReleaseAsset $Repository $id $Directory $asset
+        if ($uploaded.name -cne $asset.name -or $uploaded.state -cne 'uploaded' -or
+            $uploaded.size -ne $asset.size -or $uploaded.digest -cne $asset.digest) {
+            throw "Uploaded asset mismatch: $($asset.name); draft $id retained."
+        }
+    }
+    [void](Wait-VerifiedRelease $Repository $id $Assets $tag $Commit $true)
+    # Mutate only the exact verified release ID. A failure leaves it for inspection.
+    [void](Invoke-ReleaseGh @('api','--method','PATCH',"repos/$Repository/releases/$id",'-F','draft=false','-f','make_latest=false'))
+    [void](Wait-VerifiedRelease $Repository $id $Assets $tag $Commit $false)
     $ref=(Invoke-ReleaseGh @('api',"repos/$Repository/git/ref/tags/$tag")) -join [char]10 | ConvertFrom-Json
     if ($ref.ref -cne "refs/tags/$tag" -or $ref.object.type -cne 'commit' -or $ref.object.sha -cne $Commit) {
         throw 'Published tag does not match approved commit; inspect manually.'

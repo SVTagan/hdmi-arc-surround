@@ -24,3 +24,16 @@ $refused=$false
 try { Read-UpdateReleaseManifest $release[0] | Out-Null } catch { $refused=$true }
 if (-not $refused) { throw 'Legacy release must not be used as update baseline.' }
 Write-Host 'PASS live legacy release refused for update'
+
+# The first real immutable updater baseline is now available.
+$baseline=@($releases | Where-Object tag_name -CEQ 'v0.1.2')
+if ($baseline.Count -ne 1 -or -not $baseline[0].immutable) { throw 'Published immutable baseline unavailable.' }
+$m=Read-UpdateReleaseManifest $baseline[0]
+if ($m.version -cne '0.1.2' -or $m.commit -cne '260b0689374e263ccff23174a72d0759df7b33b8') { throw 'Immutable baseline identity mismatch.' }
+Write-Host 'PASS live immutable manifest validated'
+foreach ($path in @('Recover-Update.bat','src/UpdateGuard.ps1','tools/Recover-Update.ps1')) {
+    $f=$m.files | Where-Object path -CEQ $path
+    $item=Get-Item -LiteralPath (Join-Path $root $path)
+    if (-not $f -or $item.Length -ne $f.size -or (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash -ine $f.sha256) { throw "Stable recovery file differs from published baseline: $path" }
+    Write-Host "PASS immutable baseline recovery file unchanged: $path"
+}

@@ -62,36 +62,60 @@ try {
     $remote.immutable=$true
     Assert-RemoteReleaseAssets $remote $assets ('v'+$version) $commit $false
     Write-Host 'PASS immutable published release verified'
-    # Exercise exact publication control flow with fake git/gh, never network.
-    $script:phase='none'; $script:bad=$false; $script:edited=0
+    # Exercise exact publication control flow with fake transport, never network.
+    $script:phase='none'; $script:bad=$false; $script:edited=0; $script:created=0; $script:sent=0; $script:reads=0; $script:delay=$false
+    $script:releaseId=12345678L
     function git { $global:LASTEXITCODE=2 }
+    function Start-Sleep { param([int]$Seconds) }
     function Get-RemoteRelease($Repository,$Tag) {
         if ($script:phase -ceq 'none') { return }
-        $remote.draft=($script:phase -ceq 'draft')
-        $remote.immutable=(-not $remote.draft)
-        if ($script:bad) { $remote.assets[0].digest='sha256:'+('0'*64) }
         $remote
     }
+    $notes=Join-Path $base 'notes.md'
+    [IO.File]::WriteAllText($notes,'fixture notes')
     function Invoke-ReleaseGh([string[]]$Arguments) {
-        if ($Arguments[0] -ceq 'release' -and $Arguments[1] -ceq 'create') {
-            Assert-Equal 'create uses draft and exact commit' (($Arguments -contains '--draft') -and ($Arguments -contains $commit)) $true
+        if ($Arguments -contains 'POST') {
+            $inputIndex=[Array]::IndexOf($Arguments,'--input')
+            $body=ConvertFrom-Json ([IO.File]::ReadAllText($Arguments[$inputIndex+1]))
+            Assert-Equal 'create uses draft and exact commit' ($body.draft -and $body.prerelease -and $body.target_commitish -ceq $commit -and $body.tag_name -ceq ('v'+$version)) $true
+            $script:created++
             $script:phase='draft'
-        } elseif ($Arguments[0] -ceq 'release' -and $Arguments[1] -ceq 'edit') {
+            $remote | Add-Member -NotePropertyName id -NotePropertyValue $script:releaseId -Force
+            $remote.draft=$true; $remote.immutable=$false; $remote.published_at=$null; $remote.assets=@()
+            $remote | ConvertTo-Json -Depth 8 -Compress
+        } elseif ($Arguments -contains 'PATCH') {
+            Assert-Equal 'publish exact verified release ID' ($Arguments -contains "repos/SVTagan/hdmi-arc-surround/releases/$script:releaseId") $true
             Assert-Equal 'publish only after draft' $script:phase draft
             $script:edited++
-            $script:phase='published'
-        } elseif ($Arguments[0] -ceq 'api') {
+            $script:phase='published'; $remote.draft=$false; $remote.immutable=$true; $remote.published_at='2026-12-10T00:00:00Z'
+            $remote | ConvertTo-Json -Depth 8 -Compress
+        } elseif ($Arguments[1] -like '*/git/ref/tags/*') {
             @{ref=('refs/tags/v'+$version);object=@{type='commit';sha=$commit}} | ConvertTo-Json -Compress
+        } elseif ($Arguments[1] -ceq "repos/SVTagan/hdmi-arc-surround/releases/$script:releaseId") {
+            $script:reads++
+            if ($script:delay) { $script:delay=$false; throw 'Simulated read-after-write delay.' }
+            $remote | ConvertTo-Json -Depth 8 -Compress
         } else { throw 'Unexpected publication command.' }
     }
+    function Send-ReleaseAsset($Repository,$ReleaseId,$Directory,$Asset) {
+        Assert-Equal 'upload uses exact draft ID' $ReleaseId $script:releaseId
+        $script:sent++
+        $uploaded=[pscustomobject]@{name=$Asset.name;size=$Asset.size;digest=$Asset.digest;state='uploaded'}
+        if ($script:bad) { $uploaded.digest='sha256:'+('0'*64) }
+        $remote.assets+=@($uploaded)
+        $uploaded
+    }
     $script:bad=$true
-    Assert-Rejected 'failed draft verification leaves draft unpublished' { Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base 'notes.md' $assets }
+    Assert-Rejected 'failed upload verification leaves draft unpublished' { Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base $notes $assets }
     Assert-Equal 'no publish after failed verification' $script:edited 0
     Assert-Equal 'failed draft retained' $script:phase draft
-    Assert-Rejected 'existing draft refuses retry' { Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base 'notes.md' $assets }
-    $script:phase='none'; $script:bad=$false; $remote.assets[0].digest=$assets[0].digest
-    Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base 'notes.md' $assets
+    Assert-Rejected 'existing draft refuses retry' { Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base $notes $assets }
+    $script:phase='none'; $script:bad=$false; $script:delay=$true; $script:sent=0
+    Invoke-VerifiedReleasePublication 'SVTagan/hdmi-arc-surround' $version $commit $base $notes $assets
     Assert-Equal 'exactly one publication after verification' $script:edited 1
+    Assert-Equal 'read delay does not repeat upload' $script:sent 3
+    Assert-Equal 'read delay does not repeat draft creation' $script:created 2
+    Assert-Equal 'bounded retry recovered from read delay' $script:reads 3
 } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 
 # The fixture intentionally sets native git's no-match exit code to 2.
