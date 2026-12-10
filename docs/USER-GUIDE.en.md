@@ -350,7 +350,7 @@ Open the menu by right-clicking the tray icon.
 | Settings | Open `config.json` |
 | Log | Open the encoder log |
 | Check for updates | Check for and install an update on demand |
-| Stop and exit | Stop the encoder and exit the application |
+| Stop and close | Stop the encoder and exit the application |
 
 The menu follows the Windows system color scheme.
 
@@ -504,7 +504,7 @@ Reconfiguration may be required after:
 
 To reconfigure:
 
-1. Select “Stop and exit” in the system tray.
+1. Select “Stop and close” in the system tray.
 2. Turn on the required hardware.
 3. Run `Configure.bat`.
 4. Perform verification and configuration.
@@ -707,7 +707,7 @@ Automatic recovery following hardware disconnection is not implemented.
 
 1. Select a regular physical Windows audio endpoint.
 2. Disable application and encoder automatic startup.
-3. Select “Stop and exit”.
+3. Select “Stop and close”.
 4. Run `Uninstall.bat` as a regular user.
 5. Confirm removal of application files.
 6. Choose whether VB-CABLE should also be removed.
@@ -785,7 +785,7 @@ Do not disable uninstaller safeguards.
 
 ### 14.1. Updating from the tray
 
-Available starting with 0.1.2 for installations from official immutable releases with an update manifest.
+Available starting with 0.1.2 for installations from official immutable releases with an update manifest. Starting with 0.1.3, the tray menu header shows the installed version, and update errors include a localized explanation and original technical details.
 
 1. Select “Check for updates”.
 2. Review the installed and available versions, file counts and download size. Pre-releases are included.

@@ -1,5 +1,21 @@
 # История изменений / Changelog
 
+## 0.1.3 — 2026-12-10
+
+- Понятные сообщения об ошибках обновления RU/EN с исходными техническими сведениями и уточнением причин конфликтов.
+- Установленная версия в заголовке меню трея.
+- «Остановить и закрыть» вместо «Остановить и выйти».
+- Публикация через идентификатор черновика с ограниченным повтором чтения и обязательной проверкой файлов.
+
+### Fixes (English)
+
+- Localized update error explanations with original technical details and specific file-conflict reasons.
+- Installed version in the tray menu header.
+- “Stop and close” replaces “Stop and exit”.
+- Release publication by draft ID, bounded read retries and mandatory asset verification.
+
+---
+
 ## 0.1.2 — 2026-12-10
 
 ### Возможности и исправления
